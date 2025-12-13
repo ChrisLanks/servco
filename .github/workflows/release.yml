@@ -73,7 +73,7 @@ jobs:
           asset_content_type: application/zip
 
       - name: Create artifact
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         uses: actions/upload-artifact@v6
         with:
           name: servco-${{ env.VERSION }}.zip
