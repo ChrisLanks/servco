@@ -91,11 +91,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Create coordinator
     coordinator = ServcoDataUpdateCoordinator(hass, api, scan_interval)
+    _LOGGER.debug(
+        "Created coordinator: scan_interval=%s, email=%s, use_cookies=%s",
+        scan_interval,
+        entry.data.get("email"),
+        bool(cookies),
+    )
 
-    # Fetch initial data so we have data when entities are added
-    await coordinator.async_config_entry_first_refresh()
-
+    # Store coordinator before setting up platforms so sensors can access it
     hass.data[DOMAIN][entry.entry_id] = coordinator
+
+    # Always fetch initial data immediately on setup
+    # This ensures we have data when sensors are created
+    _LOGGER.info("Fetching initial data for integration setup")
+    await coordinator.async_config_entry_first_refresh()
+    _LOGGER.debug(
+        "Initial data fetch complete: tanks=%s",
+        len(coordinator.data.get("tanks", [])) if coordinator.data else 0,
+    )
 
     # Set up platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

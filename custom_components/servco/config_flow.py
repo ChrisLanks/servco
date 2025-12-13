@@ -76,10 +76,17 @@ def extract_cookies_from_session(session: aiohttp.ClientSession) -> dict[str, st
 
 async def validate_input(_hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
     """Validate the user input allows us to connect."""
+    _LOGGER.debug("Validating input for config flow")
     # Determine which auth method is being used
     cookies_json = data.get("cookies_json")
     email = data.get("email")
     password = data.get("password")
+    _LOGGER.debug(
+        "Auth method: has_email=%s, has_password=%s, has_cookies_json=%s",
+        bool(email),
+        bool(password),
+        bool(cookies_json),
+    )
 
     # Validate that either cookies or email/password are provided
     has_cookies = bool(cookies_json)
@@ -95,12 +102,15 @@ async def validate_input(_hass: HomeAssistant, data: dict[str, Any]) -> dict[str
     # Load cookies if provided via JSON
     cookies = None
     if cookies_json:
+        _LOGGER.debug("Parsing cookies from JSON input")
         try:
             # Parse JSON string
             cookies = json.loads(cookies_json)
             if not isinstance(cookies, dict):
                 raise ValueError("Cookies JSON must be an object")
+            _LOGGER.debug("Parsed %d cookie(s) from JSON", len(cookies))
         except json.JSONDecodeError as err:
+            _LOGGER.error("Failed to parse cookies JSON: %s", err)
             raise InvalidCookies(f"Invalid JSON in cookies: {err}") from err
     elif cookies_file_path.exists():
         # Try to load existing cookies file
@@ -115,13 +125,17 @@ async def validate_input(_hass: HomeAssistant, data: dict[str, Any]) -> dict[str
         try:
             if cookies:
                 # Test cookies by trying to fetch tank data
+                _LOGGER.debug("Testing cookies by fetching tank data")
                 await api.get_tank_data()
+                _LOGGER.debug("Cookies validated successfully")
             else:
                 # Test login and extract cookies from session
+                _LOGGER.debug("Testing login with email/password")
                 await api.login()
                 # Extract cookies from the session after successful login
                 cookies = extract_cookies_from_session(session)
                 _LOGGER.info("Extracted cookies from login session")
+                _LOGGER.debug("Extracted %d cookie(s)", len(cookies))
         except ServcoAuthenticationError as err:
             raise InvalidAuth from err
         except ServcoAPIError as err:
