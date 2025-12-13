@@ -75,20 +75,22 @@ class ServcoDataUpdateCoordinator(DataUpdateCoordinator):
         if self.last_update_success is False:
             _LOGGER.debug("Data is stale: last update failed")
             return True
-        if self.last_update_time is None:
+        # last_update_time may not exist before first update
+        last_update_time = getattr(self, "last_update_time", None)
+        if last_update_time is None:
             _LOGGER.debug("Data is stale: no update time available")
             return True
         # Check if last update was more than scan_interval ago
         now = (
-            datetime.now(self.last_update_time.tzinfo)
-            if self.last_update_time.tzinfo
+            datetime.now(last_update_time.tzinfo)
+            if last_update_time.tzinfo
             else datetime.now()
         )
-        time_since_update = now - self.last_update_time
+        time_since_update = now - last_update_time
         is_stale = time_since_update >= self.update_interval
         _LOGGER.debug(
             "Data staleness check: last_update=%s, time_since=%s, interval=%s, is_stale=%s",
-            self.last_update_time,
+            last_update_time,
             time_since_update,
             self.update_interval,
             is_stale,

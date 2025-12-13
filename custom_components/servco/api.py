@@ -345,14 +345,59 @@ class ServcoAPI:
                     tank_text = tank_row.get_text(separator=" ", strip=True)
                     _LOGGER.debug("Tank %d text content: %s", idx + 1, tank_text[:200])
 
-                    # Find tank type - look for span with class "text-larger" first
-                    tank_type_span = tank_row.find("span", class_="text-larger")
-                    if tank_type_span:
-                        tank_type = tank_type_span.get_text(strip=True)
-                        tank_data["type"] = tank_type
-                        _LOGGER.debug("Found tank type from span: %s", tank_type)
+                    # Find tank type - look for span with class "text-larger" within the tank row
+                    # Make sure we're searching within the tank-row div, not the whole document
+                    # The tank type should be in a paragraph within col-sm-6 col-md-3
+                    tank_info_div = tank_row.find(
+                        "div",
+                        class_=lambda x: x
+                        and "col-sm-6" in str(x)
+                        and "col-md-3" in str(x),
+                    )
+                    if tank_info_div:
+                        tank_type_span = tank_info_div.find(
+                            "span", class_="text-larger"
+                        )
+                        if tank_type_span:
+                            tank_type = tank_type_span.get_text(strip=True)
+                            # Validate it's actually a tank type, not user name
+                            if tank_type in ["Oil Tank", "Fuel Tank", "Propane Tank"]:
+                                tank_data["type"] = tank_type
+                                _LOGGER.debug(
+                                    "Found tank type from span: %s", tank_type
+                                )
+                            else:
+                                # Not a valid tank type, try text search
+                                _LOGGER.debug(
+                                    "Found span text '%s' but not a valid tank type, trying text search",
+                                    tank_type,
+                                )
+                                tank_type_match = re.search(
+                                    r"(Oil Tank|Fuel Tank|Propane Tank)",
+                                    tank_info_div.get_text(),
+                                    re.IGNORECASE,
+                                )
+                                if tank_type_match:
+                                    tank_data["type"] = tank_type_match.group(1)
+                                    _LOGGER.debug(
+                                        "Found tank type from text: %s",
+                                        tank_data["type"],
+                                    )
+                                else:
+                                    tank_data["type"] = "Tank"
+                        else:
+                            # No span found, search in div text
+                            tank_type_match = re.search(
+                                r"(Oil Tank|Fuel Tank|Propane Tank)",
+                                tank_info_div.get_text(),
+                                re.IGNORECASE,
+                            )
+                            if tank_type_match:
+                                tank_data["type"] = tank_type_match.group(1)
+                            else:
+                                tank_data["type"] = "Tank"
                     else:
-                        # Fallback: search for tank type in text
+                        # Fallback: search for tank type in tank row text
                         tank_type_match = re.search(
                             r"(Oil Tank|Fuel Tank|Propane Tank)",
                             tank_text,
@@ -360,9 +405,16 @@ class ServcoAPI:
                         )
                         if tank_type_match:
                             tank_data["type"] = tank_type_match.group(1)
+                            _LOGGER.debug(
+                                "Found tank type from text search: %s",
+                                tank_data["type"],
+                            )
                         else:
                             # Default to "Tank" if not found
                             tank_data["type"] = "Tank"
+                            _LOGGER.warning(
+                                "Could not determine tank type, defaulting to 'Tank'"
+                            )
 
                     # Parse tank size (e.g., "275 gal. | 02" or just "275 gal.")
                     size_match = re.search(r"(\d+)\s*gal\.", tank_text, re.IGNORECASE)
