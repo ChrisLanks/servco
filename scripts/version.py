@@ -68,7 +68,7 @@ def increment_version(version: str, version_type: str = "patch") -> str:
         return f"{current_year}.{current_month}.1"
 
 
-def update_manifest_version(version: str) -> None:
+def update_manifest_version(version: str, quiet: bool = False) -> None:
     """Update version in manifest.json."""
     manifest_path = Path("custom_components/servco/manifest.json")
     with open(manifest_path, "r") as f:
@@ -79,7 +79,8 @@ def update_manifest_version(version: str) -> None:
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
 
-    print(f"Updated manifest.json to version {version}")
+    if not quiet:
+        print(f"Updated manifest.json to version {version}", file=sys.stderr)
 
 
 def main():
@@ -130,20 +131,20 @@ def main():
             # If same year and month, increment patch instead
             if current_year == now.year and current_month == now.month:
                 version = f"{now.year}.{now.month}.{current_patch + 1}"
-        update_manifest_version(version)
-        # Output just the version number for easy parsing
+        update_manifest_version(version, quiet=True)
+        # Output just the version number to stdout for easy parsing
         print(version)
     elif args.command == "increment":
         current_version = get_current_version()
         version = increment_version(current_version, args.type)
-        update_manifest_version(version)
+        update_manifest_version(version, quiet=False)
         print(f"Version incremented to: {version}")
     elif args.command == "set":
         if not re.match(r"\d{4}\.\d{1,2}\.\d+", args.version):
             print(f"Error: Invalid version format: {args.version}")
             print("Expected format: YYYY.MM.N (e.g., 2024.12.1)")
             sys.exit(1)
-        update_manifest_version(args.version)
+        update_manifest_version(args.version, quiet=False)
         print(f"Version set to: {args.version}")
     else:
         # Backward compatibility: if no command, treat first arg as version to set
@@ -153,7 +154,7 @@ def main():
                 print(f"Error: Invalid version format: {version}")
                 print("Expected format: YYYY.MM.N (e.g., 2024.12.1)")
                 sys.exit(1)
-            update_manifest_version(version)
+            update_manifest_version(version, quiet=False)
             print(f"Version set to: {version}")
         else:
             parser.print_help()
