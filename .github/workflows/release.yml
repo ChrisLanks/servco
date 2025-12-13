@@ -27,13 +27,44 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check if Dependabot
+        if: github.event_name == 'push'
+        id: check_dependabot
+        run: |
+          # Check if any commits in this push are from dependabot
+          # Check the head commit first
+          IS_DEPENDABOT=false
+          if [ -n "${{ github.event.head_commit.author.username }}" ] && \
+             [ "${{ github.event.head_commit.author.username }}" == "dependabot[bot]" ]; then
+            IS_DEPENDABOT=true
+          elif [ -n "${{ github.event.head_commit.message }}" ] && \
+               echo "${{ github.event.head_commit.message }}" | grep -qi "dependabot"; then
+            IS_DEPENDABOT=true
+          else
+            # Check all commits in the push (if multiple commits)
+            # Get the range of commits (if available)
+            if [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+              DEPENDABOT_COMMITS=$(git log ${{ github.event.before }}..${{ github.event.after }} --format="%an" | grep -i "dependabot" || true)
+              if [ -n "$DEPENDABOT_COMMITS" ]; then
+                IS_DEPENDABOT=true
+              fi
+            fi
+          fi
+          
+          if [ "$IS_DEPENDABOT" = "true" ]; then
+            echo "is_dependabot=true" >> $GITHUB_OUTPUT
+            echo "Skipping release for Dependabot commit"
+          else
+            echo "is_dependabot=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Calculate version
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.check_dependabot.outputs.is_dependabot != 'true'
         id: calculate_version
         run: |
           # Get current date
@@ -121,7 +152,9 @@ jobs:
           echo "Created servco-${{ env.VERSION }}.zip"
 
       - name: Generate release notes
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: |
+          (github.event_name == 'push' && steps.check_dependabot.outputs.is_dependabot != 'true') ||
+          github.event_name == 'workflow_dispatch'
         id: release_notes
         run: |
           # Get the last release tag from GitHub releases (if any)
@@ -159,8 +192,45 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check for unreleased changes
+        if: github.event_name == 'push' && steps.check_dependabot.outputs.is_dependabot != 'true'
+        id: check_changes
+        run: |
+          # Get the last release tag from GitHub releases (if any)
+          LAST_TAG=""
+          if gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null | grep -q .; then
+            LAST_TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null)
+          fi
+          
+          # Check if there are any commits since last release
+          if [ -z "$LAST_TAG" ]; then
+            # No previous release, check if there are any commits at all
+            COMMIT_COUNT=$(git rev-list --count HEAD 2>/dev/null || echo "0")
+            if [ "$COMMIT_COUNT" -eq "0" ]; then
+              echo "has_changes=false" >> $GITHUB_OUTPUT
+              echo "No commits found, skipping release"
+            else
+              echo "has_changes=true" >> $GITHUB_OUTPUT
+              echo "Found $COMMIT_COUNT commits, will create release"
+            fi
+          else
+            # Check commits since last release
+            COMMITS=$(git log ${LAST_TAG}..HEAD --oneline)
+            if [ -z "$COMMITS" ]; then
+              echo "has_changes=false" >> $GITHUB_OUTPUT
+              echo "No changes since ${LAST_TAG}, skipping release"
+            else
+              echo "has_changes=true" >> $GITHUB_OUTPUT
+              echo "Found changes since ${LAST_TAG}, will create release"
+            fi
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Create GitHub Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: |
+          (github.event_name == 'push' && steps.check_dependabot.outputs.is_dependabot != 'true' && steps.check_changes.outputs.has_changes == 'true') ||
+          github.event_name == 'workflow_dispatch'
         id: create_release
         run: |
           TAG="v${{ env.VERSION }}"
