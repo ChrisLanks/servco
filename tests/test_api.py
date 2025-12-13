@@ -133,9 +133,18 @@ async def test_get_tank_data_with_cookies(mock_session):
 @pytest.mark.asyncio
 async def test_get_tank_data_session_expired(mock_session):
     """Test getting tank data when session expires."""
+    # Add a fake auth cookie so get_tank_data() doesn't call login() initially
+    # Create a mock cookie object
+    mock_cookie = MagicMock()
+    mock_cookie.key = ".AspNet.ApplicationCookie"
+    mock_cookie.value = "fake-cookie"
+
+    # Make cookie_jar iterable and return the mock cookie
+    mock_session.cookie_jar.__iter__ = MagicMock(return_value=iter([mock_cookie]))
+
     api = ServcoAPI("test@example.com", "testpass", mock_session)
 
-    # First request returns 302 (redirect to login)
+    # First request returns 302 (redirect to login - session expired)
     mock_response_redirect = AsyncMock()
     mock_response_redirect.status = 302
     mock_response_redirect.headers = {"Location": "/Account/Login"}
@@ -162,6 +171,7 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_response_post.cookies = MagicMock()
 
     # Set up async context managers for multiple get calls
+    # Order: 1) get_tank_data() gets 302, 2) login() gets login page (200), 3) get_tank_data() retry gets success (200)
     mock_get_context_redirect = MagicMock()
     mock_get_context_redirect.__aenter__ = AsyncMock(return_value=mock_response_redirect)
     mock_get_context_redirect.__aexit__ = AsyncMock(return_value=False)
@@ -174,11 +184,12 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_get_context_success.__aenter__ = AsyncMock(return_value=mock_response_success)
     mock_get_context_success.__aexit__ = AsyncMock(return_value=False)
 
+    # The order matters: redirect (tank data), login page (login), success (tank data retry)
     mock_session.get = MagicMock(
         side_effect=[
-            mock_get_context_redirect,
-            mock_get_context_login,
-            mock_get_context_success,
+            mock_get_context_redirect,  # First get_tank_data() call - gets 302
+            mock_get_context_login,  # login() call - gets login page
+            mock_get_context_success,  # Second get_tank_data() call after login - gets 200
         ]
     )
 

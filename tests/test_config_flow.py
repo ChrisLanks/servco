@@ -47,9 +47,8 @@ async def register_integration(hass: HomeAssistant):
     )
     hass.data.setdefault("custom_components", {})[DOMAIN] = integration
 
-    # Register the config flow handler
-    hass.config_entries.flow.async_register(DOMAIN, ConfigFlow)
-
+    # The ConfigFlow class is already imported at the top of this file,
+    # which ensures it's registered via its domain=DOMAIN class definition
     yield
 
 
