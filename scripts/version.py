@@ -11,7 +11,7 @@ from pathlib import Path
 def get_current_version() -> str:
     """Get current version from manifest.json."""
     manifest_path = Path("custom_components/servco/manifest.json")
-    with open(manifest_path, "r") as f:
+    with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = json.load(f)
     # Default to current year.month.1 if no version exists
     if "version" not in manifest or not manifest["version"]:
@@ -71,12 +71,12 @@ def increment_version(version: str, version_type: str = "patch") -> str:
 def update_manifest_version(version: str, quiet: bool = False) -> None:
     """Update version in manifest.json."""
     manifest_path = Path("custom_components/servco/manifest.json")
-    with open(manifest_path, "r") as f:
+    with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = json.load(f)
 
     manifest["version"] = version
 
-    with open(manifest_path, "w") as f:
+    with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
 
     if not quiet:
@@ -91,10 +91,10 @@ def main():
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
 
     # Get version command
-    get_parser = subparsers.add_parser("get", help="Get current version")
+    subparsers.add_parser("get", help="Get current version")
 
     # Auto-generate version command
-    auto_parser = subparsers.add_parser(
+    subparsers.add_parser(
         "auto", help="Auto-generate version based on current year.month"
     )
 
@@ -117,20 +117,29 @@ def main():
         version = get_current_version()
         print(version)
     elif args.command == "auto":
-        # Auto-generate version: current year.month.1
+        # Auto-generate version: current year.month, incrementing from manifest
+        # The GitHub Action will check existing releases and calculate the correct version
+        # This just increments from manifest.json for the current month
         now = datetime.now()
-        version = f"{now.year}.{now.month}.1"
-        # Check if current version is already for this month
+        current_year = now.year
+        current_month = now.month
+
+        # Get current version from manifest
         current_version = get_current_version()
         match = re.match(r"(\d{4})\.(\d{1,2})\.(\d+)", current_version)
+
         if match:
-            current_year, current_month, current_patch = match.groups()
-            current_year = int(current_year)
-            current_month = int(current_month)
-            current_patch = int(current_patch)
-            # If same year and month, increment patch instead
-            if current_year == now.year and current_month == now.month:
-                version = f"{now.year}.{now.month}.{current_patch + 1}"
+            year, month, patch = map(int, match.groups())
+            # If same year and month, increment patch
+            if year == current_year and month == current_month:
+                version = f"{current_year}.{current_month}.{patch + 1}"
+            else:
+                # New year or month, start at 1
+                version = f"{current_year}.{current_month}.1"
+        else:
+            # Invalid format, start fresh
+            version = f"{current_year}.{current_month}.1"
+
         update_manifest_version(version, quiet=True)
         # Output just the version number to stdout for easy parsing
         print(version)
