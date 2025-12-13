@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from homeassistant.core import HomeAssistant
+
+from custom_components.servco.api import ServcoAPI
 
 
 @pytest.fixture
@@ -29,8 +30,6 @@ def mock_session():
 @pytest.fixture
 def mock_api(mock_session):
     """Create a mock ServcoAPI instance."""
-    from custom_components.servco.api import ServcoAPI
-
     api = ServcoAPI(
         email="test@example.com",
         password="testpass",

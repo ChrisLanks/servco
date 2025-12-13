@@ -14,7 +14,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .api import ServcoAPI
-from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import COOKIES_FILE, DEFAULT_SCAN_INTERVAL, DOMAIN
 from .coordinator import ServcoDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,38 +25,36 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 def load_cookies_from_entry(
     entry: ConfigEntry, hass: HomeAssistant
 ) -> dict[str, str] | None:
-    """Load cookies from config entry (either JSON string or file path)."""
-    cookies_json = entry.data.get("cookies_json")
+    """Load cookies from the constant cookies file path."""
+    # Get the cookies file path (constant location in integration directory)
     cookies_file = entry.data.get("cookies_file")
+    if not cookies_file:
+        # Fallback: try to find cookies file in integration directory
+        integration_dir = Path(__file__).parent
+        cookies_file = str(integration_dir / COOKIES_FILE)
 
-    if cookies_file:
-        # Load from file
-        try:
-            file_path = Path(cookies_file)
-            if not file_path.is_absolute():
-                # If relative, assume it's in the Home Assistant config directory
-                file_path = Path(hass.config.config_dir) / file_path
-            with open(file_path, "r", encoding="utf-8") as f:
-                cookies = json.load(f)
-            if isinstance(cookies, dict):
-                return cookies
-            raise ValueError("Cookie file must contain a JSON object")
-        except Exception as err:
-            _LOGGER.error("Failed to load cookies from file: %s", err)
+    try:
+        file_path = Path(cookies_file)
+        if not file_path.is_absolute():
+            # If relative, assume it's in the Home Assistant config directory
+            file_path = Path(hass.config.config_dir) / file_path
+        else:
+            # Resolve absolute path to handle any symlinks
+            file_path = file_path.resolve()
+
+        if not file_path.exists():
+            _LOGGER.debug("Cookies file not found at %s", file_path)
             return None
 
-    if cookies_json:
-        # Parse JSON string
-        try:
-            cookies = json.loads(cookies_json)
-            if isinstance(cookies, dict):
-                return cookies
-            raise ValueError("Cookies JSON must be an object")
-        except json.JSONDecodeError as err:
-            _LOGGER.error("Invalid JSON in cookies: %s", err)
-            return None
-
-    return None
+        with open(file_path, "r", encoding="utf-8") as f:
+            cookies = json.load(f)
+        if isinstance(cookies, dict):
+            _LOGGER.debug("Loaded cookies from %s", file_path)
+            return cookies
+        raise ValueError("Cookie file must contain a JSON object")
+    except Exception as err:
+        _LOGGER.error("Failed to load cookies from file %s: %s", cookies_file, err)
+        return None
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

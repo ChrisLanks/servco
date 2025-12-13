@@ -4,23 +4,24 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.loader import Integration, Manifest
 
 from custom_components.servco import DOMAIN
-import custom_components.servco  # noqa: F401
+import custom_components.servco  # noqa: F401  # pylint: disable=unused-import, W0611
 from custom_components.servco.config_flow import (
     CannotConnect,
-    ConfigFlow,
     InvalidAuth,
     InvalidCookies,
 )
-from custom_components.servco.const import DEFAULT_SCAN_INTERVAL, MIN_SCAN_INTERVAL
+from custom_components.servco.const import (
+    COOKIES_FILE,
+    DEFAULT_SCAN_INTERVAL,
+)
 
 
 @pytest.fixture
@@ -60,8 +61,6 @@ async def register_integration(hass: HomeAssistant):
 @pytest.fixture(autouse=True)
 def mock_aiohttp_session():
     """Mock aiohttp.ClientSession to prevent unclosed session warnings."""
-    from unittest.mock import AsyncMock, MagicMock
-
     # aiohttp is imported inside validate_input, so we need to patch it there
     with patch("aiohttp.ClientSession") as mock_session_class:
         # Create a mock session that properly closes
@@ -86,13 +85,22 @@ async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
     )
     assert result["type"] == "form"
     assert result.get("errors") is None or result.get("errors") == {}
+    # Verify description is shown
+    assert "description" in result or "description_placeholders" in result
 
 
 async def test_form_user_with_email_password(
     hass: HomeAssistant, mock_validate_input
 ) -> None:
     """Test form submission with email and password."""
-    mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
+    # Mock cookies file path
+    cookies_file_path = (
+        Path(__file__).parent.parent / "custom_components" / "servco" / COOKIES_FILE
+    )
+    mock_validate_input.return_value = {
+        "title": "Servco (test@example.com)",
+        "cookies_file": str(cookies_file_path),
+    }
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -113,6 +121,8 @@ async def test_form_user_with_email_password(
     assert result2["data"]["email"] == "test@example.com"
     assert result2["data"]["password"] == "testpass"
     assert result2["data"]["scan_interval"] == DEFAULT_SCAN_INTERVAL
+    assert "cookies_file" in result2["data"]
+    assert "cookies_json" not in result2["data"]  # Should be removed after saving
 
 
 async def test_form_invalid_auth(hass: HomeAssistant, mock_validate_input) -> None:
@@ -133,6 +143,58 @@ async def test_form_invalid_auth(hass: HomeAssistant, mock_validate_input) -> No
 
     assert result2["type"] == "form"
     assert result2["errors"] == {"base": "invalid_auth"}
+
+
+async def test_form_auth_required(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test we handle missing auth (neither email/password nor cookies)."""
+    # validate_input should not be called if auth is missing
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            # Neither email/password nor cookies provided
+        },
+    )
+
+    assert result2["type"] == "form"
+    assert result2["errors"]["base"] == "auth_required"
+    # Should have field-level errors indicating what's required
+    assert "email" in result2["errors"] or "cookies_json" in result2["errors"]
+    # validate_input should not have been called
+    mock_validate_input.assert_not_called()
+
+
+async def test_form_with_cookies_json(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test form submission with cookies JSON."""
+    cookies_file_path = (
+        Path(__file__).parent.parent / "custom_components" / "servco" / COOKIES_FILE
+    )
+    mock_validate_input.return_value = {
+        "title": "Servco (Cookie Auth)",
+        "cookies_file": str(cookies_file_path),
+    }
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "cookies_json": '{"__RequestVerificationToken": "test-token"}',
+            "scan_interval": DEFAULT_SCAN_INTERVAL,
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert result2["type"] == "create_entry"
+    assert result2["title"] == "Servco (Cookie Auth)"
+    assert "cookies_file" in result2["data"]
+    assert "cookies_json" not in result2["data"]  # Should be removed after saving
+    assert result2["data"]["scan_interval"] == DEFAULT_SCAN_INTERVAL
 
 
 async def test_form_cannot_connect(hass: HomeAssistant, mock_validate_input) -> None:
@@ -171,14 +233,23 @@ async def test_form_invalid_cookies(hass: HomeAssistant, mock_validate_input) ->
     )
 
     assert result2["type"] == "form"
-    assert result2["errors"] == {"base": "invalid_cookies"}
+    assert result2["errors"] == {
+        "base": "invalid_cookies",
+        "cookies_json": "invalid_json",
+    }
 
 
 async def test_form_default_scan_interval(
     hass: HomeAssistant, mock_validate_input
 ) -> None:
     """Test that default scan interval is used when not provided."""
-    mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
+    cookies_file_path = (
+        Path(__file__).parent.parent / "custom_components" / "servco" / COOKIES_FILE
+    )
+    mock_validate_input.return_value = {
+        "title": "Servco (test@example.com)",
+        "cookies_file": str(cookies_file_path),
+    }
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -196,3 +267,4 @@ async def test_form_default_scan_interval(
 
     assert result2["type"] == "create_entry"
     assert result2["data"]["scan_interval"] == DEFAULT_SCAN_INTERVAL
+    assert "cookies_file" in result2["data"]
