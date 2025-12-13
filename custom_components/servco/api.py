@@ -1,8 +1,6 @@
 """API client for Servco Oil & Propane."""
 
-import json
 import re
-from pathlib import Path
 from typing import Any
 import aiohttp
 from bs4 import BeautifulSoup
