@@ -31,7 +31,15 @@ jobs:
 
       - name: Validate version
         run: |
-          VERSION="${{ github.event.release.tag_name || github.event.inputs.version }}"
+          if [ "${{ github.event_name }}" == "release" ]; then
+            VERSION="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            # For push events, get version from manifest.json
+            VERSION=$(python scripts/version.py get)
+          fi
+          
           if [ -z "$VERSION" ]; then
             echo "Error: Version not provided"
             exit 1
