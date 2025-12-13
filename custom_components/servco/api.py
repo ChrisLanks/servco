@@ -2,6 +2,8 @@
 
 import re
 from typing import Any
+from urllib.parse import urlencode
+
 import aiohttp
 from bs4 import BeautifulSoup
 
@@ -103,8 +105,6 @@ class ServcoAPI:
             # Now perform login POST
             # ASP.NET checkboxes send both true and false values
             # Use urlencode to properly format with duplicate keys
-            from urllib.parse import urlencode
-
             form_data_parts = [
                 ("__RequestVerificationToken", csrf_token),
                 ("EmailAddress", self._email),
