@@ -37,7 +37,7 @@ jobs:
 
       - name: Update manifest version
         run: |
-          python scripts/version.py "${{ env.VERSION }}"
+          python scripts/version.py set "${{ env.VERSION }}"
           echo "Updated manifest.json version to ${{ env.VERSION }}"
 
       - name: Create release archive
