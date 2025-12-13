@@ -1,6 +1,9 @@
 # Servco Oil & Propane Home Assistant Integration
 
-A Home Assistant custom integration for monitoring your Servco Oil & Propane account, including oil tank levels.
+A Home Assistant custom integration for monitoring your Servco Oil & Propane account, including oil tank levels. This is a small east coast company located in Connecticut.
+
+Here is an example of what you can create:
+<img width="377" height="614" alt="image" src="https://github.com/user-attachments/assets/e868fcf6-d542-4b6b-b2b9-cf3a6f1b82fd" />
 
 ## Features
 
@@ -22,6 +25,10 @@ A Home Assistant custom integration for monitoring your Servco Oil & Propane acc
 
 ## Installation
 
+[![Add repository on my Home Assistant][repository-badge]][repository-url]
+
+Manual:
+
 1. Copy the `custom_components/servco` folder to your Home Assistant `custom_components` directory.
 2. Restart Home Assistant.
 3. Go to **Settings** → **Devices & Services** → **Add Integration**.
@@ -29,7 +36,7 @@ A Home Assistant custom integration for monitoring your Servco Oil & Propane acc
 5. Enter your email address and password.
 6. Optionally configure the scan interval (default is 3600 seconds / 1 hour).
 
-## Configuration
+## Configuration/ Set up
 
 During setup, you can configure:
 
@@ -40,6 +47,87 @@ During setup, you can configure:
 - **Scan Interval**: How often to update data (minimum 300 seconds / 5 minutes, default 3600 seconds / 1 hour)
 
 **Note**: You must provide either email/password OR cookies (JSON string or file path), not both.
+
+## Recommneded yaml for frontend:
+```
+type: custom:vertical-stack-in-card
+cards:
+  - type: custom:mushroom-title-card
+    title: Oil Tank
+    subtitle: Servco
+  - type: custom:mushroom-template-card
+    entity: sensor.servco_tank_1
+    primary: Servco Oil Tank
+    secondary: |
+      {{ state_attr(entity, 'percentage_filled') | round(1) }}% full
+    icon: mdi:oil-tank
+    icon_color: >
+      {% set p = state_attr(entity, 'percentage_filled') | float(0) %} {% if p >
+      75 %} green {% elif p > 40 %} orange {% else %} red {% endif %}
+    layout: vertical
+    tap_action:
+      action: more-info
+  - type: custom:bar-card
+    entity: sensor.servco_tank_1
+    attribute: percentage_filled
+    name: Tank Fill Level
+    unit_of_measurement: "%"
+    direction: up
+    height: 200px
+    width: 90px
+    min: 0
+    max: 100
+    decimal: 1
+    severity:
+      - color: red
+        from: 0
+        to: 40
+      - color: orange
+        from: 40
+        to: 75
+      - color: green
+        from: 75
+        to: 100
+  - type: custom:mushroom-template-card
+    entity: sensor.servco_tank_1
+    primary: Gallons Remaining
+    secondary: >
+      {{ state_attr(entity, 'estimated_gallons_remaining') | round(0) }} / {{
+      state_attr(entity, 'tank_size_gallons') }} gal
+    icon: mdi:water-percent
+    icon_color: blue
+  - type: custom:mushroom-template-card
+    entity: sensor.servco_tank_1
+    primary: Estimated Value Remaining
+    secondary: |
+      ${{
+        (
+          state_attr(entity, 'estimated_gallons_remaining') | float(0)
+          * state_attr(entity, 'price_per_gallon') | float(0)
+        ) | round(2)
+      }}
+    icon: mdi:currency-usd
+    icon_color: green
+  - type: entities
+    title: Delivery Information
+    entities:
+      - type: attribute
+        entity: sensor.servco_tank_1
+        attribute: last_delivery
+        name: Last Delivery
+        icon: mdi:truck-check
+      - type: attribute
+        entity: sensor.servco_tank_1
+        attribute: estimated_next_delivery
+        name: Next Expected Delivery
+        icon: mdi:truck-delivery
+      - type: attribute
+        entity: sensor.servco_tank_1
+        attribute: price_per_gallon
+        name: Price per Gallon
+        icon: mdi:gas-station
+
+```
 
 ## How It Works
 
@@ -98,6 +186,12 @@ If sensors are not updating:
 1. Check the Home Assistant logs for errors.
 2. Verify your credentials are correct.
 3. The tank data parsing may need adjustment based on the actual HTML structure. Check the logs for the raw HTML if needed.
+4. Add to your configuration.yaml for additional logs:
+```logger:
+  default: warning
+  logs:
+    custom_components.servco: debug
+```
 
 ## Development
 
@@ -204,4 +298,5 @@ See `.github/workflows/` for workflow definitions.
 ### Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and contribution guidelines.
+
 
