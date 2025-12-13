@@ -1,0 +1,13 @@
+{
+  "domain": "servco",
+  "name": "Servco Oil & Propane",
+  "codeowners": ["@ChrisLanks"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/ChrisLanks/servco",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "requirements": ["aiohttp>=3.8.0", "beautifulsoup4>=4.11.0"],
+  "version": "2024.12.1"
+}
+

@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g., 2024.12.1)'
+        required: true
+        type: string
+
+jobs:
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate version
+        run: |
+          VERSION="${{ github.event.release.tag_name || github.event.inputs.version }}"
+          if [ -z "$VERSION" ]; then
+            echo "Error: Version not provided"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "Releasing version: $VERSION"
+
+      - name: Update manifest version
+        run: |
+          python scripts/version.py "${{ env.VERSION }}"
+          echo "Updated manifest.json version to ${{ env.VERSION }}"
+
+      - name: Create release archive
+        run: |
+          mkdir -p release
+          cp -r custom_components release/
+          cd release
+          zip -r ../servco-${{ env.VERSION }}.zip custom_components/
+          cd ..
+          echo "Created servco-${{ env.VERSION }}.zip"
+
+      - name: Upload release asset
+        if: github.event_name == 'release'
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ github.event.release.upload_url }}
+          asset_path: ./servco-${{ env.VERSION }}.zip
+          asset_name: servco-${{ env.VERSION }}.zip
+          asset_content_type: application/zip
+
+      - name: Create artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: servco-${{ env.VERSION }}.zip
+          path: servco-${{ env.VERSION }}.zip
+

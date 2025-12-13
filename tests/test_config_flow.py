@@ -1,0 +1,146 @@
+"""Tests for config flow."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResult
+
+from custom_components.servco import DOMAIN
+from custom_components.servco.config_flow import (
+    CannotConnect,
+    ConfigFlow,
+    InvalidAuth,
+    InvalidCookies,
+)
+from custom_components.servco.const import DEFAULT_SCAN_INTERVAL, MIN_SCAN_INTERVAL
+
+
+@pytest.fixture
+def mock_validate_input():
+    """Mock the validate_input function."""
+    with patch(
+        "custom_components.servco.config_flow.validate_input"
+    ) as mock:
+        yield mock
+
+
+async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test we get the form."""
+    mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
+    
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] == "form"
+    assert result["errors"] == {}
+
+
+async def test_form_user_with_email_password(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test form submission with email and password."""
+    mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
+    
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "email": "test@example.com",
+            "password": "testpass",
+            "scan_interval": DEFAULT_SCAN_INTERVAL,
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert result2["type"] == "create_entry"
+    assert result2["title"] == "Servco (test@example.com)"
+    assert result2["data"]["email"] == "test@example.com"
+    assert result2["data"]["password"] == "testpass"
+    assert result2["data"]["scan_interval"] == DEFAULT_SCAN_INTERVAL
+
+
+async def test_form_invalid_auth(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test we handle invalid auth."""
+    mock_validate_input.side_effect = InvalidAuth
+    
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "email": "test@example.com",
+            "password": "wrongpass",
+        },
+    )
+
+    assert result2["type"] == "form"
+    assert result2["errors"] == {"base": "invalid_auth"}
+
+
+async def test_form_cannot_connect(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test we handle cannot connect error."""
+    mock_validate_input.side_effect = CannotConnect
+    
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "email": "test@example.com",
+            "password": "testpass",
+        },
+    )
+
+    assert result2["type"] == "form"
+    assert result2["errors"] == {"base": "cannot_connect"}
+
+
+async def test_form_invalid_cookies(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test we handle invalid cookies."""
+    mock_validate_input.side_effect = InvalidCookies
+    
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "cookies_json": "invalid json",
+        },
+    )
+
+    assert result2["type"] == "form"
+    assert result2["errors"] == {"base": "invalid_cookies"}
+
+
+async def test_form_default_scan_interval(hass: HomeAssistant, mock_validate_input) -> None:
+    """Test that default scan interval is used when not provided."""
+    mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
+    
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    
+    result2 = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "email": "test@example.com",
+            "password": "testpass",
+            # scan_interval not provided
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert result2["type"] == "create_entry"
+    assert result2["data"]["scan_interval"] == DEFAULT_SCAN_INTERVAL
+
