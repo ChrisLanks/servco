@@ -23,27 +23,36 @@ async def async_setup_entry(
 ) -> None:
     """Set up Servco sensors from a config entry."""
     coordinator: ServcoDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    _LOGGER.debug("Setting up sensors for entry: %s", entry.entry_id)
 
-    # Data should be available due to async_config_entry_first_refresh in __init__.py
-    # But handle the case where it's not available yet
-    if not coordinator.data or "tanks" not in coordinator.data:
-        _LOGGER.warning(
-            "No tank data available during sensor setup, will retry on next update"
-        )
-        # Create empty list for now - sensors will update when data becomes available
-        async_add_entities([])
-        return
+    # Ensure we have fresh data - refresh if stale or missing
+    if coordinator.is_data_stale():
+        _LOGGER.info("Data is stale or missing, refreshing now")
+        await coordinator.async_request_refresh()
+    else:
+        _LOGGER.debug("Data is fresh, using existing data")
 
-    tanks = coordinator.data["tanks"]
+    # Get tanks from data
+    tanks = []
+    if coordinator.data and "tanks" in coordinator.data:
+        tanks = coordinator.data["tanks"] or []
+    _LOGGER.debug("Found %d tank(s) in coordinator data", len(tanks))
+
+    # Create sensors for each tank found
+    # If no tanks yet, create a placeholder that will update when data arrives
     if not tanks:
-        _LOGGER.warning("No tanks found in account data")
-        async_add_entities([])
-        return
-
-    entities = [
-        ServcoTankSensor(coordinator, tank_index, tank_data)
-        for tank_index, tank_data in enumerate(tanks)
-    ]
+        _LOGGER.warning(
+            "No tank data available yet. Creating placeholder sensor that will update when data becomes available."
+        )
+        # Create one placeholder sensor - it will show as unavailable until data arrives
+        entities = [ServcoTankSensor(coordinator, 0)]
+    else:
+        # Create sensors for each tank
+        entities = [
+            ServcoTankSensor(coordinator, tank_index)
+            for tank_index in range(len(tanks))
+        ]
+        _LOGGER.debug("Creating sensors for tanks: %s", [t.get("type") for t in tanks])
 
     async_add_entities(entities)
     _LOGGER.info("Created %d tank sensor(s)", len(entities))
@@ -56,30 +65,51 @@ class ServcoTankSensor(CoordinatorEntity, SensorEntity):
         self,
         coordinator: ServcoDataUpdateCoordinator,
         tank_index: int,
-        tank_data: dict,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator)
         self._tank_index = tank_index
-        self._tank_type = tank_data.get("type", "Tank")
-        self._attr_unique_id = f"{coordinator.api._email}_tank_{tank_index}"
-        self._attr_name = f"Servco {self._tank_type}"
+        email = coordinator.api._email or "servco"
+        self._attr_unique_id = f"{email}_tank_{tank_index}"
+        # Name will be set from data when available
+        self._attr_name = f"Servco Tank {tank_index + 1}"
         self._attr_native_unit_of_measurement = "gal"
         self._attr_icon = "mdi:gauge"
+        self._attr_available = False  # Will be True when data is available
 
     @property
     def native_value(self) -> float | None:
         """Return the state of the sensor (estimated gallons remaining)."""
         data = self.coordinator.data
         if not data or "tanks" not in data:
+            self._attr_available = False
+            _LOGGER.debug("Sensor %s: No data available", self._attr_name)
             return None
 
         tanks = data["tanks"]
-        if self._tank_index >= len(tanks):
+        if not tanks or self._tank_index >= len(tanks):
+            self._attr_available = False
+            _LOGGER.debug(
+                "Sensor %s: Tank index %d out of range (tanks: %d)",
+                self._attr_name,
+                self._tank_index,
+                len(tanks) if tanks else 0,
+            )
             return None
 
         tank_data = tanks[self._tank_index]
-        return tank_data.get("estimated_gallons")
+        # Update name from data if available
+        if tank_data.get("type"):
+            self._attr_name = f"Servco {tank_data.get('type', 'Tank')}"
+        self._attr_available = True
+        gallons = tank_data.get("estimated_gallons")
+        _LOGGER.debug(
+            "Sensor %s: gallons=%s, percentage=%s",
+            self._attr_name,
+            gallons,
+            tank_data.get("percentage"),
+        )
+        return gallons
 
     @property
     def extra_state_attributes(self) -> dict[str, str | float | None]:

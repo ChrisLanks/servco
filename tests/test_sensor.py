@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.config_entries import ConfigEntry
@@ -38,6 +38,7 @@ def mock_coordinator():
 @pytest.mark.asyncio
 async def test_async_setup_entry(hass: HomeAssistant, mock_coordinator):
     """Test sensor setup."""
+    mock_coordinator.is_data_stale = MagicMock(return_value=False)
     hass.data = {"servco": {"test-entry-id": mock_coordinator}}
 
     entry = MagicMock(spec=ConfigEntry)
@@ -56,6 +57,8 @@ async def test_async_setup_entry(hass: HomeAssistant, mock_coordinator):
 async def test_async_setup_entry_no_data(hass: HomeAssistant, mock_coordinator):
     """Test sensor setup when no data is available."""
     mock_coordinator.data = None
+    mock_coordinator.is_data_stale = MagicMock(return_value=True)
+    mock_coordinator.async_request_refresh = AsyncMock(return_value=None)
     hass.data = {"servco": {"test-entry-id": mock_coordinator}}
 
     entry = MagicMock(spec=ConfigEntry)
@@ -66,12 +69,14 @@ async def test_async_setup_entry_no_data(hass: HomeAssistant, mock_coordinator):
 
     await async_setup_entry(hass, entry, async_add_entities)
 
-    async_add_entities.assert_called_once_with([])
+    # Now we create a placeholder sensor when no data is available
+    async_add_entities.assert_called_once()
+    assert len(async_add_entities.call_args[0][0]) == 1
 
 
 def test_sensor_native_value(mock_coordinator):
     """Test sensor native value."""
-    sensor = ServcoTankSensor(mock_coordinator, 0, mock_coordinator.data["tanks"][0])
+    sensor = ServcoTankSensor(mock_coordinator, 0)
 
     assert sensor.native_value == 231.0
     assert sensor.native_unit_of_measurement == "gal"
@@ -79,7 +84,7 @@ def test_sensor_native_value(mock_coordinator):
 
 def test_sensor_attributes(mock_coordinator):
     """Test sensor attributes."""
-    sensor = ServcoTankSensor(mock_coordinator, 0, mock_coordinator.data["tanks"][0])
+    sensor = ServcoTankSensor(mock_coordinator, 0)
 
     attrs = sensor.extra_state_attributes
 

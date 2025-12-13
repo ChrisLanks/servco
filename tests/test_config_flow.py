@@ -27,7 +27,20 @@ from custom_components.servco.const import (
 @pytest.fixture
 def mock_validate_input():
     """Mock the validate_input function."""
-    with patch("custom_components.servco.config_flow.validate_input") as mock:
+    with patch(
+        "custom_components.servco.config_flow.validate_input", new_callable=AsyncMock
+    ) as mock:
+        # Configure the mock to return the return_value when awaited
+        def configure_mock_return(value):
+            """Configure mock to return value when called."""
+
+            async def async_return(*args, **kwargs):
+                return value
+
+            mock.side_effect = async_return
+            mock.return_value = value
+
+        mock.configure_mock = configure_mock_return
         yield mock
 
 
@@ -69,8 +82,29 @@ def mock_aiohttp_session():
         mock_session.__aexit__ = AsyncMock(return_value=False)
         mock_session.close = AsyncMock()
         mock_session.cookie_jar = MagicMock()
-        mock_session.get = MagicMock()
-        mock_session.post = MagicMock()
+        mock_session.cookie_jar.__iter__ = MagicMock(return_value=iter([]))
+
+        # Create mock responses with proper status codes
+        mock_response = AsyncMock()
+        mock_response.status = 200
+        mock_response.headers = MagicMock()
+        mock_response.headers.get = MagicMock(return_value="")
+        mock_response.headers.__getitem__ = MagicMock(return_value="")
+        mock_response.headers.__iter__ = MagicMock(return_value=iter([]))
+        mock_response.cookies = MagicMock()
+        mock_response.text = AsyncMock(return_value="<html></html>")
+
+        # Set up context managers for get/post
+        mock_get_context = MagicMock()
+        mock_get_context.__aenter__ = AsyncMock(return_value=mock_response)
+        mock_get_context.__aexit__ = AsyncMock(return_value=False)
+        mock_session.get = MagicMock(return_value=mock_get_context)
+
+        mock_post_context = MagicMock()
+        mock_post_context.__aenter__ = AsyncMock(return_value=mock_response)
+        mock_post_context.__aexit__ = AsyncMock(return_value=False)
+        mock_session.post = MagicMock(return_value=mock_post_context)
+
         # Make ClientSession() return the mock session
         mock_session_class.return_value = mock_session
         yield mock_session

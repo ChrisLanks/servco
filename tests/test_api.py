@@ -29,6 +29,10 @@ async def test_login_success(mock_session):
     mock_response_get = AsyncMock()
     mock_response_get.status = 200
     mock_response_get.cookies = MagicMock()
+    mock_response_get.headers = MagicMock()
+    mock_response_get.headers.__getitem__ = MagicMock(return_value="")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_get.headers.__iter__ = MagicMock(return_value=iter([]))
     mock_response_get.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
     )
@@ -36,7 +40,13 @@ async def test_login_success(mock_session):
     # Mock the POST request for login
     mock_response_post = AsyncMock()
     mock_response_post.status = 302
-    mock_response_post.headers = {"Location": "/"}
+    mock_response_post.headers = MagicMock()
+    mock_response_post.headers.get = MagicMock(return_value="/")
+    mock_response_post.headers.__getitem__ = MagicMock(return_value="/")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_post.headers.__iter__ = MagicMock(
+        return_value=iter([("Location", "/")])
+    )
     mock_response_post.cookies = MagicMock()
 
     # Set up async context managers
@@ -66,12 +76,20 @@ async def test_login_failure_invalid_credentials(mock_session):
     mock_response_get = AsyncMock()
     mock_response_get.status = 200
     mock_response_get.cookies = MagicMock()
+    mock_response_get.headers = MagicMock()
+    mock_response_get.headers.__getitem__ = MagicMock(return_value="")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_get.headers.__iter__ = MagicMock(return_value=iter([]))
     mock_response_get.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
     )
 
     mock_response_post = AsyncMock()
     mock_response_post.status = 200
+    mock_response_post.headers = MagicMock()
+    mock_response_post.headers.__getitem__ = MagicMock(return_value="")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_post.headers.__iter__ = MagicMock(return_value=iter([]))
     mock_response_post.text = AsyncMock(return_value="Log In")
 
     # Set up async context managers
@@ -114,6 +132,10 @@ async def test_get_tank_data_with_cookies(mock_session):
     mock_response = AsyncMock()
     mock_response.status = 200
     mock_response.cookies = MagicMock()
+    mock_response.headers = MagicMock()
+    mock_response.headers.__getitem__ = MagicMock(return_value="")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response.headers.__iter__ = MagicMock(return_value=iter([]))
     mock_response.text = AsyncMock(
         return_value="<html><body>Oil Tank\n275 gal.\n93%\nApproximately 231 gallons</body></html>"
     )
@@ -151,7 +173,15 @@ async def test_get_tank_data_session_expired(mock_session):
     # First request returns 302 (redirect to login - session expired)
     mock_response_redirect = AsyncMock()
     mock_response_redirect.status = 302
-    mock_response_redirect.headers = {"Location": "/Account/Login"}
+    mock_response_redirect.headers = MagicMock()
+    mock_response_redirect.headers.get = MagicMock(return_value="/Account/Login")
+    mock_response_redirect.headers.__getitem__ = MagicMock(
+        return_value="/Account/Login"
+    )
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_redirect.headers.__iter__ = MagicMock(
+        return_value=iter([("Location", "/Account/Login")])
+    )
     mock_response_redirect.cookies = MagicMock()
     # Ensure text is not called on redirect response
     mock_response_redirect.text = AsyncMock(
@@ -164,6 +194,10 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_response_login = AsyncMock()
     mock_response_login.status = 200
     mock_response_login.cookies = MagicMock()
+    mock_response_login.headers = MagicMock()
+    mock_response_login.headers.__getitem__ = MagicMock(return_value="")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_login.headers.__iter__ = MagicMock(return_value=iter([]))
     # Use AsyncMock exactly like test_login_success - this format works there
     mock_response_login.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
@@ -174,13 +208,23 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_response_success = AsyncMock()
     mock_response_success.status = 200
     mock_response_success.cookies = MagicMock()
+    mock_response_success.headers = MagicMock()
+    mock_response_success.headers.__getitem__ = MagicMock(return_value="")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_success.headers.__iter__ = MagicMock(return_value=iter([]))
     mock_response_success.text = AsyncMock(
         return_value="<html><body>Oil Tank\n275 gal.\n93%</body></html>"
     )
 
     mock_response_post = AsyncMock()
     mock_response_post.status = 302
-    mock_response_post.headers = {"Location": "/"}
+    mock_response_post.headers = MagicMock()
+    mock_response_post.headers.get = MagicMock(return_value="/")
+    mock_response_post.headers.__getitem__ = MagicMock(return_value="/")
+    # Make headers dict-like for dict() conversion in debug logging
+    mock_response_post.headers.__iter__ = MagicMock(
+        return_value=iter([("Location", "/")])
+    )
     mock_response_post.cookies = MagicMock()
 
     # Set up async context managers for multiple get calls

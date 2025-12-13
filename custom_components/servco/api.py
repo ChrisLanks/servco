@@ -1,5 +1,6 @@
 """API client for Servco Oil & Propane."""
 
+import logging
 import re
 from typing import Any
 from urllib.parse import urlencode
@@ -7,6 +8,8 @@ from urllib.parse import urlencode
 import aiohttp
 from bs4 import BeautifulSoup
 from yarl import URL
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ServcoAPIError(Exception):
@@ -40,17 +43,27 @@ class ServcoAPI:
         self._session = session
         self._use_cookies = cookies is not None
         self._initial_cookies = cookies if cookies else None
+        _LOGGER.debug(
+            "Initialized ServcoAPI: email=%s, use_cookies=%s, has_cookies=%s",
+            self._email if self._email else "None",
+            self._use_cookies,
+            bool(self._initial_cookies),
+        )
 
     async def login(self) -> bool:
         """Log in to Servco account and maintain session."""
         # If using cookies, skip login
         if self._use_cookies:
+            _LOGGER.debug("Skipping login - using cookies for authentication")
             return True
 
+        _LOGGER.debug("Starting login process for email: %s", self._email)
         try:
             # First, get the login page to extract CSRF token
+            login_url = "https://myaccount.servcooil.com/Account/Login?ReturnUrl=%2F"
+            _LOGGER.debug("Fetching login page: %s", login_url)
             async with self._session.get(
-                "https://myaccount.servcooil.com/Account/Login?ReturnUrl=%2F",
+                login_url,
                 headers={
                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
@@ -62,16 +75,38 @@ class ServcoAPI:
                     "Upgrade-Insecure-Requests": "1",
                 },
             ) as response:
+                # Safely convert headers to dict for logging
+                try:
+                    headers_dict = dict(response.headers)
+                except (TypeError, AttributeError):
+                    headers_dict = str(response.headers)
+                _LOGGER.debug(
+                    "Login page response: status=%s, headers=%s",
+                    response.status,
+                    headers_dict,
+                )
                 if response.status != 200:
                     raise ServcoAPIError(
                         f"Failed to load login page: {response.status}"
                     )
 
                 # Cookies are automatically handled by aiohttp session
+                _LOGGER.debug(
+                    "Cookies after login page fetch: %s",
+                    [
+                        (
+                            f"{cookie.key}={cookie.value[:20]}..."
+                            if len(cookie.value) > 20
+                            else f"{cookie.key}={cookie.value}"
+                        )
+                        for cookie in self._session.cookie_jar
+                    ],
+                )
 
                 # Parse HTML to extract CSRF token
                 # aiohttp automatically handles decompression, but ensure clean text
                 html = await response.text()
+                _LOGGER.debug("Received HTML from login page: %d bytes", len(html))
                 # Remove any null bytes that might cause issues
                 html = html.replace("\x00", "")
                 # Ensure we have HTML content
@@ -102,8 +137,10 @@ class ServcoAPI:
                 csrf_token = csrf_token_input.get("value")
                 if not csrf_token:
                     raise ServcoAPIError("CSRF token has no value")
+                _LOGGER.debug("Extracted CSRF token: %s...", csrf_token[:20])
 
             # Now perform login POST
+            _LOGGER.debug("Submitting login form with email: %s", self._email)
             # ASP.NET checkboxes send both true and false values
             # Use urlencode to properly format with duplicate keys
             form_data_parts = [
@@ -133,34 +170,66 @@ class ServcoAPI:
                 },
                 allow_redirects=False,
             ) as response:
+                _LOGGER.debug(
+                    "Login POST response: status=%s, location=%s",
+                    response.status,
+                    response.headers.get("Location"),
+                )
                 # Check if login was successful (302 redirect to /)
                 # aiohttp automatically handles cookies, so if we get redirected, cookies are set
                 if response.status == 302 and response.headers.get("Location") == "/":
+                    _LOGGER.debug("Login successful - redirected to /")
+                    _LOGGER.debug(
+                        "Cookies after successful login: %s",
+                        [
+                            (
+                                f"{cookie.key}={cookie.value[:20]}..."
+                                if len(cookie.value) > 20
+                                else f"{cookie.key}={cookie.value}"
+                            )
+                            for cookie in self._session.cookie_jar
+                        ],
+                    )
                     return True
 
                 # If we get here, login likely failed
                 if response.status == 200:
                     # Check if we're still on the login page (login failed)
                     html = await response.text()
+                    _LOGGER.debug("Login POST returned 200, checking HTML content")
                     if "Log In" in html or "Email Address" in html:
+                        _LOGGER.warning("Login failed - still on login page")
                         raise ServcoAuthenticationError(
                             "Login failed - invalid credentials"
                         )
                     # Otherwise, might have succeeded but no redirect
+                    _LOGGER.debug(
+                        "Login may have succeeded (200 but not on login page)"
+                    )
                     return True
 
+                _LOGGER.error("Unexpected login response status: %s", response.status)
                 raise ServcoAPIError(f"Unexpected response status: {response.status}")
 
         except aiohttp.ClientError as err:
+            _LOGGER.error("Network error during login: %s", err, exc_info=True)
             raise ServcoAPIError(f"Network error during login: {err}") from err
+        except Exception as err:
+            _LOGGER.error("Unexpected error during login: %s", err, exc_info=True)
+            raise
 
     async def get_tank_data(self) -> dict[str, Any]:
         """Fetch tank data from the account."""
+        _LOGGER.debug("Fetching tank data")
         # If using cookies, set them on first request if needed
         if self._use_cookies and self._initial_cookies:
             # Set cookies by updating the cookie jar
             # aiohttp's update_cookies accepts a dict and yarl.URL object
             base_url = URL("https://myaccount.servcooil.com")
+            _LOGGER.debug(
+                "Setting cookies for tank data request: %s",
+                list(self._initial_cookies.keys()),
+            )
             self._session.cookie_jar.update_cookies(self._initial_cookies, base_url)
             self._initial_cookies = None  # Only set once
 
@@ -171,12 +240,16 @@ class ServcoAPI:
             has_auth_cookie = any(
                 cookie.key == ".AspNet.ApplicationCookie" for cookie in cookies
             )
+            _LOGGER.debug("Auth cookie present: %s", has_auth_cookie)
             if not has_auth_cookie:
+                _LOGGER.debug("No auth cookie found, logging in")
                 await self.login()
 
         try:
+            tank_url = "https://myaccount.servcooil.com/Tank"
+            _LOGGER.debug("Fetching tank data from: %s", tank_url)
             async with self._session.get(
-                "https://myaccount.servcooil.com/Tank",
+                tank_url,
                 headers={
                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
@@ -189,21 +262,39 @@ class ServcoAPI:
                     "Referer": "https://myaccount.servcooil.com/",
                 },
             ) as response:
+                # Safely convert headers to dict for logging
+                try:
+                    headers_dict = dict(response.headers)
+                except (TypeError, AttributeError):
+                    headers_dict = str(response.headers)
+                _LOGGER.debug(
+                    "Tank data response: status=%s, headers=%s",
+                    response.status,
+                    headers_dict,
+                )
                 if response.status == 302:
                     # Session expired or not logged in, need to re-login
+                    _LOGGER.warning(
+                        "Session expired (302 redirect), re-authenticating and retrying"
+                    )
                     await self.login()
                     # Retry the request
                     return await self.get_tank_data()
 
                 if response.status != 200:
+                    _LOGGER.error(
+                        "Failed to fetch tank data: status=%s", response.status
+                    )
                     raise ServcoAPIError(
                         f"Failed to fetch tank data: {response.status}"
                     )
 
                 html = await response.text()
+                _LOGGER.debug("Received HTML from tank page: %d bytes", len(html))
                 # Remove any null bytes that might cause issues
                 html = html.replace("\x00", "")
                 soup = BeautifulSoup(html, "html.parser")
+                _LOGGER.debug("Parsed HTML with BeautifulSoup")
 
                 # Parse tank data from HTML
                 # Structure: Each tank has a section with title, size, location, percentage, gallons, etc.
@@ -216,6 +307,7 @@ class ServcoAPI:
                 # Use finditer to find all tank headings and their positions
                 tank_pattern = r"(Oil Tank|Fuel Tank|Propane Tank)"
                 tank_matches = list(re.finditer(tank_pattern, text_content))
+                _LOGGER.debug("Found %d tank(s) in HTML", len(tank_matches))
 
                 # Process each tank section
                 for idx, match in enumerate(tank_matches):
@@ -312,10 +404,20 @@ class ServcoAPI:
 
                     # Only add tank if we found at least the tank type
                     if tank_data.get("type"):
+                        _LOGGER.debug(
+                            "Parsed tank %d: type=%s, gallons=%s, percentage=%s",
+                            idx + 1,
+                            tank_data.get("type"),
+                            tank_data.get("estimated_gallons"),
+                            tank_data.get("percentage"),
+                        )
                         tanks.append(tank_data)
 
                 # Fallback: if we didn't find tanks by splitting, try to find at least one tank
                 if not tanks:
+                    _LOGGER.debug(
+                        "No tanks found with pattern matching, trying fallback parsing"
+                    )
                     # Try to find a single tank's data
                     tank_data: dict[str, Any] = {}
 
@@ -334,8 +436,17 @@ class ServcoAPI:
                         tank_data["estimated_gallons"] = float(gallons_match.group(1))
                         tank_data["type"] = "Tank"  # Default type
                         tanks.append(tank_data)
+                        _LOGGER.debug(
+                            "Added fallback tank with gallons=%s",
+                            tank_data.get("estimated_gallons"),
+                        )
 
+                _LOGGER.debug("Returning %d tank(s) total", len(tanks))
                 return {"tanks": tanks}
 
         except aiohttp.ClientError as err:
+            _LOGGER.error("Network error fetching tank data: %s", err, exc_info=True)
             raise ServcoAPIError(f"Network error fetching tank data: {err}") from err
+        except Exception as err:
+            _LOGGER.error("Unexpected error fetching tank data: %s", err, exc_info=True)
+            raise
