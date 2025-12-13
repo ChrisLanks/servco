@@ -96,7 +96,8 @@ async def test_login_failure_invalid_credentials(mock_session):
 @pytest.mark.asyncio
 async def test_login_network_error(mock_session):
     """Test login with network error."""
-    mock_session.get.side_effect = ClientError("Network error")
+    # Make get() raise ClientError directly
+    mock_session.get = MagicMock(side_effect=ClientError("Network error"))
 
     api = ServcoAPI("test@example.com", "testpass", mock_session)
 
@@ -137,6 +138,7 @@ async def test_get_tank_data_session_expired(mock_session):
     # First request returns 302 (redirect to login)
     mock_response_redirect = AsyncMock()
     mock_response_redirect.status = 302
+    mock_response_redirect.headers = {"Location": "/Account/Login"}
 
     # After login, second request succeeds
     mock_response_success = AsyncMock()

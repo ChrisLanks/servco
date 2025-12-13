@@ -33,7 +33,7 @@ def mock_validate_input():
 async def register_integration(hass: HomeAssistant):
     """Register the servco integration for testing."""
     manifest_path = Path(__file__).parent.parent / "custom_components" / "servco" / "manifest.json"
-    with open(manifest_path) as f:
+    with open(manifest_path, encoding="utf-8") as f:
         manifest_data = json.load(f)
 
     # Create Manifest object from dict
@@ -46,6 +46,10 @@ async def register_integration(hass: HomeAssistant):
         manifest,
     )
     hass.data.setdefault("custom_components", {})[DOMAIN] = integration
+
+    # Register the config flow handler
+    hass.config_entries.flow.async_register(DOMAIN, ConfigFlow)
+
     yield
 
 
