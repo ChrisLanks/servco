@@ -39,8 +39,9 @@ jobs:
           elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             VERSION="${{ github.event.inputs.version }}"
           else
-            # For push events, get version from manifest.json
-            VERSION=$(python scripts/version.py get)
+            # For push events, auto-generate version based on current year.month
+            # This ensures version is always current year.month.release
+            VERSION=$(python scripts/version.py auto)
           fi
           
           if [ -z "$VERSION" ]; then
