@@ -40,15 +40,17 @@ async def test_login_success(mock_session):
     mock_response_post.cookies = MagicMock()
 
     # Set up async context managers
+    # aiohttp.ClientSession.get() returns an async context manager, not a coroutine
     mock_get_context = MagicMock()
     mock_get_context.__aenter__ = AsyncMock(return_value=mock_response_get)
     mock_get_context.__aexit__ = AsyncMock(return_value=False)
-    mock_session.get.return_value = mock_get_context
+    # Make get() return the context manager directly (not a coroutine)
+    mock_session.get = MagicMock(return_value=mock_get_context)
 
     mock_post_context = MagicMock()
     mock_post_context.__aenter__ = AsyncMock(return_value=mock_response_post)
     mock_post_context.__aexit__ = AsyncMock(return_value=False)
-    mock_session.post.return_value = mock_post_context
+    mock_session.post = MagicMock(return_value=mock_post_context)
 
     api = ServcoAPI("test@example.com", "testpass", mock_session)
     result = await api.login()
@@ -73,15 +75,17 @@ async def test_login_failure_invalid_credentials(mock_session):
     mock_response_post.text = AsyncMock(return_value="Log In")
 
     # Set up async context managers
+    # aiohttp.ClientSession.get() returns an async context manager, not a coroutine
     mock_get_context = MagicMock()
     mock_get_context.__aenter__ = AsyncMock(return_value=mock_response_get)
     mock_get_context.__aexit__ = AsyncMock(return_value=False)
-    mock_session.get.return_value = mock_get_context
+    # Make get() return the context manager directly (not a coroutine)
+    mock_session.get = MagicMock(return_value=mock_get_context)
 
     mock_post_context = MagicMock()
     mock_post_context.__aenter__ = AsyncMock(return_value=mock_response_post)
     mock_post_context.__aexit__ = AsyncMock(return_value=False)
-    mock_session.post.return_value = mock_post_context
+    mock_session.post = MagicMock(return_value=mock_post_context)
 
     api = ServcoAPI("test@example.com", "wrongpass", mock_session)
 
@@ -117,7 +121,7 @@ async def test_get_tank_data_with_cookies(mock_session):
     mock_get_context = MagicMock()
     mock_get_context.__aenter__ = AsyncMock(return_value=mock_response)
     mock_get_context.__aexit__ = AsyncMock(return_value=False)
-    mock_session.get.return_value = mock_get_context
+    mock_session.get = MagicMock(return_value=mock_get_context)
 
     result = await api.get_tank_data()
 
@@ -168,16 +172,18 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_get_context_success.__aenter__ = AsyncMock(return_value=mock_response_success)
     mock_get_context_success.__aexit__ = AsyncMock(return_value=False)
 
-    mock_session.get.side_effect = [
-        mock_get_context_redirect,
-        mock_get_context_login,
-        mock_get_context_success,
-    ]
+    mock_session.get = MagicMock(
+        side_effect=[
+            mock_get_context_redirect,
+            mock_get_context_login,
+            mock_get_context_success,
+        ]
+    )
 
     mock_post_context = MagicMock()
     mock_post_context.__aenter__ = AsyncMock(return_value=mock_response_post)
     mock_post_context.__aexit__ = AsyncMock(return_value=False)
-    mock_session.post.return_value = mock_post_context
+    mock_session.post = MagicMock(return_value=mock_post_context)
 
     result = await api.get_tank_data()
 

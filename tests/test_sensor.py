@@ -43,7 +43,8 @@ async def test_async_setup_entry(hass: HomeAssistant, mock_coordinator):
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test-entry-id"
 
-    async_add_entities = AsyncMock(return_value=None)
+    async_add_entities = MagicMock()
+    async_add_entities.return_value = None
 
     await async_setup_entry(hass, entry, async_add_entities)
 
@@ -60,7 +61,8 @@ async def test_async_setup_entry_no_data(hass: HomeAssistant, mock_coordinator):
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test-entry-id"
 
-    async_add_entities = AsyncMock(return_value=None)
+    async_add_entities = MagicMock()
+    async_add_entities.return_value = None
 
     await async_setup_entry(hass, entry, async_add_entities)
 

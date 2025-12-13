@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -9,7 +10,7 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.loader import Integration
+from homeassistant.loader import Integration, Manifest
 
 from custom_components.servco import DOMAIN
 from custom_components.servco.config_flow import (
@@ -31,17 +32,18 @@ def mock_validate_input():
 @pytest.fixture(autouse=True)
 async def register_integration(hass: HomeAssistant):
     """Register the servco integration for testing."""
-    import json
-    
     manifest_path = Path(__file__).parent.parent / "custom_components" / "servco" / "manifest.json"
     with open(manifest_path) as f:
         manifest_data = json.load(f)
-    
+
+    # Create Manifest object from dict
+    manifest = Manifest(manifest_data)
+
     integration = Integration(
         hass,
         DOMAIN,
-        manifest_data,
         Path(__file__).parent.parent / "custom_components" / "servco",
+        manifest,
     )
     hass.data.setdefault("custom_components", {})[DOMAIN] = integration
     yield
@@ -50,7 +52,7 @@ async def register_integration(hass: HomeAssistant):
 async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
     """Test we get the form."""
     mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
-    
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
