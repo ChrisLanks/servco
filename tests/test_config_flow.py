@@ -57,6 +57,26 @@ async def register_integration(hass: HomeAssistant):
     yield
 
 
+@pytest.fixture(autouse=True)
+def mock_aiohttp_session():
+    """Mock aiohttp.ClientSession to prevent unclosed session warnings."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    # aiohttp is imported inside validate_input, so we need to patch it there
+    with patch("aiohttp.ClientSession") as mock_session_class:
+        # Create a mock session that properly closes
+        mock_session = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=False)
+        mock_session.close = AsyncMock()
+        mock_session.cookie_jar = MagicMock()
+        mock_session.get = MagicMock()
+        mock_session.post = MagicMock()
+        # Make ClientSession() return the mock session
+        mock_session_class.return_value = mock_session
+        yield mock_session
+
+
 async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
     """Test we get the form."""
     mock_validate_input.return_value = {"title": "Servco (test@example.com)"}

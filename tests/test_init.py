@@ -54,6 +54,7 @@ async def test_async_setup_entry(
         mock_session.__aenter__ = AsyncMock(return_value=mock_session)
         mock_session.__aexit__ = AsyncMock(return_value=False)
         mock_session.close = AsyncMock()
+        mock_session.cookie_jar = MagicMock()
         mock_session_class.return_value = mock_session
         mock_coordinator_class.return_value = mock_coordinator
 
@@ -64,6 +65,9 @@ async def test_async_setup_entry(
         assert mock_config_entry.entry_id in hass.data[DOMAIN]
         mock_coordinator.async_config_entry_first_refresh.assert_called_once()
         mock_forward.assert_called_once()
+
+        # Ensure session is not closed during setup (it's closed during unload)
+        mock_session.close.assert_not_called()
 
 
 @pytest.mark.asyncio
