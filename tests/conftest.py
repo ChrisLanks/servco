@@ -8,6 +8,8 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 
+# pytest-homeassistant-custom-component provides the 'hass' fixture automatically
+
 
 @pytest.fixture
 def mock_hass():
