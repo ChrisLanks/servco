@@ -13,7 +13,11 @@ def get_current_version() -> str:
     manifest_path = Path("custom_components/servco/manifest.json")
     with open(manifest_path, "r") as f:
         manifest = json.load(f)
-    return manifest.get("version", "2024.1.0")
+    # Default to current year.month.1 if no version exists
+    if "version" not in manifest or not manifest["version"]:
+        now = datetime.now()
+        return f"{now.year}.{now.month}.1"
+    return manifest.get("version")
 
 
 def increment_version(version: str, version_type: str = "patch") -> str:
@@ -88,6 +92,11 @@ def main():
     # Get version command
     get_parser = subparsers.add_parser("get", help="Get current version")
 
+    # Auto-generate version command
+    auto_parser = subparsers.add_parser(
+        "auto", help="Auto-generate version based on current year.month"
+    )
+
     # Increment version command
     increment_parser = subparsers.add_parser("increment", help="Increment version")
     increment_parser.add_argument(
@@ -105,6 +114,24 @@ def main():
 
     if args.command == "get":
         version = get_current_version()
+        print(version)
+    elif args.command == "auto":
+        # Auto-generate version: current year.month.1
+        now = datetime.now()
+        version = f"{now.year}.{now.month}.1"
+        # Check if current version is already for this month
+        current_version = get_current_version()
+        match = re.match(r"(\d{4})\.(\d{1,2})\.(\d+)", current_version)
+        if match:
+            current_year, current_month, current_patch = match.groups()
+            current_year = int(current_year)
+            current_month = int(current_month)
+            current_patch = int(current_patch)
+            # If same year and month, increment patch instead
+            if current_year == now.year and current_month == now.month:
+                version = f"{now.year}.{now.month}.{current_patch + 1}"
+        update_manifest_version(version)
+        # Output just the version number for easy parsing
         print(version)
     elif args.command == "increment":
         current_version = get_current_version()
