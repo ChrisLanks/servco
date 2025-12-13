@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Servco Oil & Propane",
+        "description": "Authentication (choose one):\n• Email + Password: Required if cookies not provided. Cookies will be automatically saved after login.\n• Cookies JSON: Required if email/password not provided. Format: {\".AspNet.ApplicationCookie\": \"value\", ...}. Will be saved to cookies.json file.\n\nScan Interval: Optional (default: {default_interval}s, minimum: {min_interval}s)",
+        "data": {
+          "email": "Email Address",
+          "password": "Password",
+          "cookies_json": "Cookies JSON",
+          "scan_interval": "Scan Interval (seconds)"
+        },
+        "data_description": {
+          "email": "Email address (required if cookies not provided)",
+          "password": "Password (required if cookies not provided)",
+          "cookies_json": "Cookies JSON string (required if email/password not provided). Format: {\".AspNet.ApplicationCookie\": \"value\", ...}. Will be automatically saved to cookies.json file.",
+          "scan_interval": "How often to update data in seconds (optional, default: {default_interval}, minimum: {min_interval})"
+        }
+      }
+    },
+    "error": {
+      "auth_required": "Either email/password or cookies JSON must be provided",
+      "invalid_auth": "Invalid authentication credentials",
+      "cannot_connect": "Cannot connect to Servco website",
+      "invalid_cookies": "Invalid cookies format",
+      "unknown": "Unknown error occurred"
+    },
+    "abort": {
+      "already_configured": "Integration is already configured"
+    }
+  }
+}
+

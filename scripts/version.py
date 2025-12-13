@@ -117,20 +117,29 @@ def main():
         version = get_current_version()
         print(version)
     elif args.command == "auto":
-        # Auto-generate version: current year.month.1
+        # Auto-generate version: current year.month, incrementing from manifest
+        # The GitHub Action will check existing releases and calculate the correct version
+        # This just increments from manifest.json for the current month
         now = datetime.now()
-        version = f"{now.year}.{now.month}.1"
-        # Check if current version is already for this month
+        current_year = now.year
+        current_month = now.month
+        
+        # Get current version from manifest
         current_version = get_current_version()
         match = re.match(r"(\d{4})\.(\d{1,2})\.(\d+)", current_version)
+        
         if match:
-            current_year, current_month, current_patch = match.groups()
-            current_year = int(current_year)
-            current_month = int(current_month)
-            current_patch = int(current_patch)
-            # If same year and month, increment patch instead
-            if current_year == now.year and current_month == now.month:
-                version = f"{now.year}.{now.month}.{current_patch + 1}"
+            year, month, patch = map(int, match.groups())
+            # If same year and month, increment patch
+            if year == current_year and month == current_month:
+                version = f"{current_year}.{current_month}.{patch + 1}"
+            else:
+                # New year or month, start at 1
+                version = f"{current_year}.{current_month}.1"
+        else:
+            # Invalid format, start fresh
+            version = f"{current_year}.{current_month}.1"
+        
         update_manifest_version(version, quiet=True)
         # Output just the version number to stdout for easy parsing
         print(version)

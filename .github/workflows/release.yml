@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to release (e.g., 2024.12.1)'
+        description: 'Version to release (e.g., 2025.12.1)'
         required: true
         type: string
 
@@ -32,6 +32,62 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Calculate version
+        if: github.event_name == 'push'
+        id: calculate_version
+        run: |
+          # Get current date
+          CURRENT_YEAR=$(date +%Y)
+          CURRENT_MONTH=$(date +%-m)
+          
+          # Try to get the latest release from GitHub
+          LATEST_RELEASE_TAG=""
+          LATEST_VERSION=""
+          
+          # Get latest release tag (if any releases exist)
+          if gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null | grep -q .; then
+            LATEST_RELEASE_TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null)
+            # Remove 'v' prefix if present
+            LATEST_VERSION="${LATEST_RELEASE_TAG#v}"
+            echo "Found latest release tag: $LATEST_RELEASE_TAG (version: $LATEST_VERSION)"
+          fi
+          
+          # If no release found, get version from manifest.json
+          if [ -z "$LATEST_VERSION" ]; then
+            LATEST_VERSION=$(python scripts/version.py get)
+            echo "No releases found, using manifest.json version: $LATEST_VERSION"
+          fi
+          
+          # Parse the version: YYYY.MM.N
+          if [[ $LATEST_VERSION =~ ^([0-9]{4})\.([0-9]{1,2})\.([0-9]+)$ ]]; then
+            LATEST_YEAR="${BASH_REMATCH[1]}"
+            LATEST_MONTH="${BASH_REMATCH[2]}"
+            LATEST_PATCH="${BASH_REMATCH[3]}"
+            # Remove leading zero from month for comparison
+            LATEST_MONTH=$((10#$LATEST_MONTH))
+            
+            # Check if year and month match current year.month
+            if [ "$LATEST_YEAR" -eq "$CURRENT_YEAR" ] && [ "$LATEST_MONTH" -eq "$CURRENT_MONTH" ]; then
+              # Same year.month: increment the patch number
+              NEXT_PATCH=$((LATEST_PATCH + 1))
+              VERSION="${CURRENT_YEAR}.${CURRENT_MONTH}.${NEXT_PATCH}"
+              echo "Same year.month - incrementing patch: $LATEST_PATCH -> $NEXT_PATCH"
+            else
+              # Different year or month: use current year.month with version 1
+              VERSION="${CURRENT_YEAR}.${CURRENT_MONTH}.1"
+              echo "Different year.month - resetting to: $VERSION"
+            fi
+          else
+            # Invalid version format, start fresh
+            VERSION="${CURRENT_YEAR}.${CURRENT_MONTH}.1"
+            echo "Invalid version format, starting fresh: $VERSION"
+          fi
+          
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Calculated version: $VERSION"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Validate version
         run: |
           if [ "${{ github.event_name }}" == "release" ]; then
@@ -39,10 +95,8 @@ jobs:
           elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             VERSION="${{ github.event.inputs.version }}"
           else
-            # For push events, auto-generate version based on current year.month
-            # This ensures version is always current year.month.release
-            # Extract just the version number (format: YYYY.MM.N)
-            VERSION=$(python scripts/version.py auto | grep -oE '[0-9]{4}\.[0-9]{1,2}\.[0-9]+' | tail -1)
+            # Use calculated version from previous step
+            VERSION="${{ steps.calculate_version.outputs.version }}"
           fi
           
           if [ -z "$VERSION" ]; then
@@ -70,8 +124,11 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         id: release_notes
         run: |
-          # Get the last release tag (if any)
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          # Get the last release tag from GitHub releases (if any)
+          LAST_TAG=""
+          if gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null | grep -q .; then
+            LAST_TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null)
+          fi
           
           # Create a temporary file for notes
           NOTES_FILE=$(mktemp)
@@ -99,12 +156,25 @@ jobs:
           # Output the notes file path
           echo "notes_file=$NOTES_FILE" >> $GITHUB_OUTPUT
           cat "$NOTES_FILE"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         id: create_release
         run: |
-          gh release create "v${{ env.VERSION }}" \
+          TAG="v${{ env.VERSION }}"
+          
+          # Check if release already exists - if so, this is an error
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Error: Release $TAG already exists!"
+            echo "This should not happen - the version should have been incremented."
+            echo "Please check the version auto-generation logic."
+            exit 1
+          fi
+          
+          # Create the release
+          gh release create "$TAG" \
             --title "Release v${{ env.VERSION }}" \
             --notes-file "${{ steps.release_notes.outputs.notes_file }}" \
             ./servco-${{ env.VERSION }}.zip
