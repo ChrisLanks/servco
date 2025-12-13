@@ -14,6 +14,9 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   release:
     name: Create Release
@@ -61,6 +64,51 @@ jobs:
           cd ..
           echo "Created servco-${{ env.VERSION }}.zip"
 
+      - name: Generate release notes
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        id: release_notes
+        run: |
+          # Get the last release tag (if any)
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          
+          # Create a temporary file for notes
+          NOTES_FILE=$(mktemp)
+          
+          echo "Release v${{ env.VERSION }}" >> "$NOTES_FILE"
+          echo "" >> "$NOTES_FILE"
+          
+          if [ -z "$LAST_TAG" ]; then
+            # No previous release, get all commits
+            echo "## Changes" >> "$NOTES_FILE"
+            echo "" >> "$NOTES_FILE"
+            git log --pretty=format:"- %s (%h)" --reverse >> "$NOTES_FILE"
+          else
+            # Get commits since last release
+            COMMITS=$(git log ${LAST_TAG}..HEAD --pretty=format:"- %s (%h)" --reverse)
+            if [ -z "$COMMITS" ]; then
+              echo "No changes since ${LAST_TAG}" >> "$NOTES_FILE"
+            else
+              echo "## Changes since ${LAST_TAG}" >> "$NOTES_FILE"
+              echo "" >> "$NOTES_FILE"
+              echo "$COMMITS" >> "$NOTES_FILE"
+            fi
+          fi
+          
+          # Output the notes file path
+          echo "notes_file=$NOTES_FILE" >> $GITHUB_OUTPUT
+          cat "$NOTES_FILE"
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        id: create_release
+        run: |
+          gh release create "v${{ env.VERSION }}" \
+            --title "Release v${{ env.VERSION }}" \
+            --notes-file "${{ steps.release_notes.outputs.notes_file }}" \
+            ./servco-${{ env.VERSION }}.zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Upload release asset
         if: github.event_name == 'release'
         uses: actions/upload-release-asset@v1
@@ -71,11 +119,4 @@ jobs:
           asset_path: ./servco-${{ env.VERSION }}.zip
           asset_name: servco-${{ env.VERSION }}.zip
           asset_content_type: application/zip
-
-      - name: Create artifact
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        uses: actions/upload-artifact@v6
-        with:
-          name: servco-${{ env.VERSION }}.zip
-          path: servco-${{ env.VERSION }}.zip
 
