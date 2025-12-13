@@ -75,10 +75,15 @@ class ServcoAPI:
                     "Upgrade-Insecure-Requests": "1",
                 },
             ) as response:
+                # Safely convert headers to dict for logging
+                try:
+                    headers_dict = dict(response.headers)
+                except (TypeError, AttributeError):
+                    headers_dict = str(response.headers)
                 _LOGGER.debug(
                     "Login page response: status=%s, headers=%s",
                     response.status,
-                    dict(response.headers),
+                    headers_dict,
                 )
                 if response.status != 200:
                     raise ServcoAPIError(
@@ -257,10 +262,15 @@ class ServcoAPI:
                     "Referer": "https://myaccount.servcooil.com/",
                 },
             ) as response:
+                # Safely convert headers to dict for logging
+                try:
+                    headers_dict = dict(response.headers)
+                except (TypeError, AttributeError):
+                    headers_dict = str(response.headers)
                 _LOGGER.debug(
                     "Tank data response: status=%s, headers=%s",
                     response.status,
-                    dict(response.headers),
+                    headers_dict,
                 )
                 if response.status == 302:
                     # Session expired or not logged in, need to re-login
