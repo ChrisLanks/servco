@@ -297,149 +297,254 @@ class ServcoAPI:
                 _LOGGER.debug("Parsed HTML with BeautifulSoup")
 
                 # Parse tank data from HTML
-                # Structure: Each tank has a section with title, size, location, percentage, gallons, etc.
+                # Structure: Each tank is in a div with class "tank-row select-row"
                 tanks: list[dict[str, Any]] = []
 
-                # Get text content for parsing
-                text_content = soup.get_text()
+                # Find all tank rows - look for divs with class containing "tank-row"
+                # BeautifulSoup class_ can be a string, list, or None
+                def has_tank_row_class(class_attr):
+                    """Check if class attribute contains 'tank-row'."""
+                    if not class_attr:
+                        return False
+                    if isinstance(class_attr, list):
+                        return any("tank-row" in str(c) for c in class_attr)
+                    return "tank-row" in str(class_attr)
 
-                # Find all tank sections - look for headings like "Oil Tank", "Fuel Tank"
-                # Use finditer to find all tank headings and their positions
-                tank_pattern = r"(Oil Tank|Fuel Tank|Propane Tank)"
-                tank_matches = list(re.finditer(tank_pattern, text_content))
-                _LOGGER.debug("Found %d tank(s) in HTML", len(tank_matches))
+                tank_rows = soup.find_all("div", class_=has_tank_row_class)
+                _LOGGER.debug("Found %d tank-row div(s) in HTML", len(tank_rows))
 
-                # Process each tank section
-                for idx, match in enumerate(tank_matches):
-                    tank_type = match.group(1).strip()
+                # If no tank-row divs found, try alternative class names
+                if not tank_rows:
+                    _LOGGER.debug(
+                        "No tank-row divs found, trying alternative selectors"
+                    )
+                    # Try finding by box-body which contains tank rows
+                    box_bodies = soup.find_all("div", class_="box-body")
+                    for box_body in box_bodies:
+                        # Look for rows within box-body
+                        rows = box_body.find_all(
+                            "div", class_=lambda x: x and "row" in str(x)
+                        )
+                        for row in rows:
+                            # Check if this row contains tank information
+                            if (
+                                row.find("span", class_="text-larger")
+                                or "Tank" in row.get_text()
+                            ):
+                                tank_rows.append(row)
+                                _LOGGER.debug("Found tank row via box-body search")
+                    _LOGGER.debug(
+                        "Found %d tank row(s) via alternative search", len(tank_rows)
+                    )
 
-                    # Get content from this tank to the next tank (or end of text)
-                    start_pos = match.end()
-                    if idx + 1 < len(tank_matches):
-                        # Content until next tank
-                        end_pos = tank_matches[idx + 1].start()
-                        tank_content = text_content[start_pos:end_pos]
+                # Process each tank row
+                for idx, tank_row in enumerate(tank_rows):
+                    tank_data: dict[str, Any] = {}
+
+                    # Get text content for this specific tank row
+                    tank_text = tank_row.get_text(separator=" ", strip=True)
+                    _LOGGER.debug("Tank %d text content: %s", idx + 1, tank_text[:200])
+
+                    # Find tank type - look for span with class "text-larger" first
+                    tank_type_span = tank_row.find("span", class_="text-larger")
+                    if tank_type_span:
+                        tank_type = tank_type_span.get_text(strip=True)
+                        tank_data["type"] = tank_type
+                        _LOGGER.debug("Found tank type from span: %s", tank_type)
                     else:
-                        # Last tank - get everything after
-                        tank_content = text_content[start_pos:]
-
-                    tank_data: dict[str, Any] = {
-                        "type": tank_type,
-                    }
+                        # Fallback: search for tank type in text
+                        tank_type_match = re.search(
+                            r"(Oil Tank|Fuel Tank|Propane Tank)",
+                            tank_text,
+                            re.IGNORECASE,
+                        )
+                        if tank_type_match:
+                            tank_data["type"] = tank_type_match.group(1)
+                        else:
+                            # Default to "Tank" if not found
+                            tank_data["type"] = "Tank"
 
                     # Parse tank size (e.g., "275 gal. | 02" or just "275 gal.")
-                    size_match = re.search(
-                        r"(\d+)\s*gal\.", tank_content, re.IGNORECASE
-                    )
+                    size_match = re.search(r"(\d+)\s*gal\.", tank_text, re.IGNORECASE)
                     if size_match:
                         tank_data["tank_size"] = int(size_match.group(1))
+                        _LOGGER.debug("Found tank size: %s", tank_data["tank_size"])
 
-                    # Parse address/location - look for street address pattern
-                    # Pattern: number + street name + city, state zip
-                    address_patterns = [
-                        r"(\d+\s+[\w\s]+(?:Road|Street|Avenue|Lane|Drive|Court|Place|Way|Boulevard|Circle|Blvd|St|Ave|Dr|Ln|Ct|Pl)[\w\s]*,\s*[\w\s]+,\s*[A-Z]{2}\s+\d{5})",
-                        r"(\d+\s+[\w\s]+(?:Road|Street|Avenue|Lane|Drive|Court|Place|Way|Boulevard|Circle|Blvd|St|Ave|Dr|Ln|Ct|Pl)[\w\s]*\s+[\w\s]+,\s*[A-Z]{2}\s+\d{5})",
-                    ]
-                    for pattern in address_patterns:
-                        address_match = re.search(pattern, tank_content)
-                        if address_match:
-                            tank_data["location"] = address_match.group(1).strip()
-                            break
+                    # Parse address/location - look in the col-sm-6 col-md-2 div (location column)
+                    def has_location_class(class_attr):
+                        """Check if class contains both col-sm-6 and col-md-2."""
+                        if not class_attr:
+                            return False
+                        class_str = (
+                            " ".join(class_attr)
+                            if isinstance(class_attr, list)
+                            else str(class_attr)
+                        )
+                        return "col-sm-6" in class_str and "col-md-2" in class_str
 
-                    # Parse percentage (e.g., "93%")
-                    # Look for 1-3 digit percentages to avoid matching aria-valuenow like "92.59600"
-                    # Match percentages that are likely in text content, not attributes
-                    percentage_match = re.search(r"\b(\d{1,3})\s*%", tank_content)
-                    if percentage_match:
-                        percentage_value = float(percentage_match.group(1))
-                        # Validate it's a reasonable percentage (0-100)
-                        if 0 <= percentage_value <= 100:
-                            tank_data["percentage"] = percentage_value
+                    location_div = tank_row.find("div", class_=has_location_class)
+                    if location_div:
+                        location_text = location_div.get_text(separator=" ", strip=True)
+                        # Clean up the location text (remove extra whitespace)
+                        location_text = re.sub(r"\s+", " ", location_text).strip()
+                        if location_text:
+                            tank_data["location"] = location_text
+                            _LOGGER.debug("Found location: %s", location_text)
+
+                    # Parse percentage from progress bar aria-valuenow or text
+                    progress_bar = tank_row.find("div", class_="progress-bar")
+                    if progress_bar:
+                        # Try aria-valuenow first (more accurate)
+                        aria_value = progress_bar.get("aria-valuenow")
+                        if aria_value:
+                            try:
+                                percentage_value = float(aria_value)
+                                if 0 <= percentage_value <= 100:
+                                    tank_data["percentage"] = percentage_value
+                                    _LOGGER.debug(
+                                        "Found percentage from aria-valuenow: %s",
+                                        percentage_value,
+                                    )
+                            except (ValueError, TypeError):
+                                pass
+
+                        # Fallback: get percentage from text content
+                        if "percentage" not in tank_data:
+                            progress_text = progress_bar.get_text(strip=True)
+                            percentage_match = re.search(
+                                r"(\d{1,3})\s*%", progress_text
+                            )
+                            if percentage_match:
+                                percentage_value = float(percentage_match.group(1))
+                                if 0 <= percentage_value <= 100:
+                                    tank_data["percentage"] = percentage_value
+                                    _LOGGER.debug(
+                                        "Found percentage from text: %s",
+                                        percentage_value,
+                                    )
 
                     # Parse estimated gallons (e.g., "Approximately 231 gallons in tank")
                     gallons_match = re.search(
                         r"(?:Approximately|About|~)?\s*(\d+(?:\.\d+)?)\s*gallons?\s*(?:in tank|remaining)?",
-                        tank_content,
+                        tank_text,
                         re.IGNORECASE,
                     )
                     if gallons_match:
                         tank_data["estimated_gallons"] = float(gallons_match.group(1))
+                        _LOGGER.debug(
+                            "Found estimated gallons: %s",
+                            tank_data["estimated_gallons"],
+                        )
 
                     # Parse estimated next delivery (e.g., "Estimated Next Delivery: 1/19/2026")
                     next_delivery_match = re.search(
                         r"Estimated Next Delivery:\s*(\d{1,2}/\d{1,2}/\d{4})",
-                        tank_content,
+                        tank_text,
                         re.IGNORECASE,
                     )
                     if next_delivery_match:
                         tank_data["estimated_next_delivery"] = (
                             next_delivery_match.group(1)
                         )
+                        _LOGGER.debug(
+                            "Found estimated next delivery: %s",
+                            tank_data["estimated_next_delivery"],
+                        )
 
                     # Parse ownership (e.g., "Customer Owned")
                     ownership_match = re.search(
                         r"(Customer Owned|Company Owned|Leased|Rental)",
-                        tank_content,
+                        tank_text,
                         re.IGNORECASE,
                     )
                     if ownership_match:
                         tank_data["ownership"] = ownership_match.group(1)
+                        _LOGGER.debug("Found ownership: %s", tank_data["ownership"])
 
                     # Parse last delivery (e.g., "Last Delivery: 12/8/2025")
                     last_delivery_match = re.search(
                         r"Last Delivery:\s*(\d{1,2}/\d{1,2}/\d{4})",
-                        tank_content,
+                        tank_text,
                         re.IGNORECASE,
                     )
                     if last_delivery_match:
                         tank_data["last_delivery"] = last_delivery_match.group(1)
+                        _LOGGER.debug(
+                            "Found last delivery: %s", tank_data["last_delivery"]
+                        )
 
-                    # Parse price per gallon (e.g., "$3.4400" / gal)
+                    # Parse price per gallon (e.g., "$3.3400" / gal)
                     # Look for pattern: $X.XXXX / gal or $X.XX / gal
                     price_match = re.search(
-                        r"\$\s*(\d+\.\d{2,4})\s*/?\s*gal", tank_content, re.IGNORECASE
+                        r"\$\s*(\d+\.\d{2,4})\s*/?\s*gal", tank_text, re.IGNORECASE
                     )
                     if price_match:
                         tank_data["price_per_gallon"] = float(price_match.group(1))
+                        _LOGGER.debug(
+                            "Found price per gallon: %s", tank_data["price_per_gallon"]
+                        )
 
                     # Only add tank if we found at least the tank type
                     if tank_data.get("type"):
                         _LOGGER.debug(
-                            "Parsed tank %d: type=%s, gallons=%s, percentage=%s",
+                            "Parsed tank %d: type=%s, gallons=%s, percentage=%s, location=%s",
                             idx + 1,
                             tank_data.get("type"),
                             tank_data.get("estimated_gallons"),
                             tank_data.get("percentage"),
+                            tank_data.get("location"),
                         )
                         tanks.append(tank_data)
 
-                # Fallback: if we didn't find tanks by splitting, try to find at least one tank
+                # Fallback: if we didn't find tanks by div structure, try text-based parsing
                 if not tanks:
                     _LOGGER.debug(
-                        "No tanks found with pattern matching, trying fallback parsing"
+                        "No tanks found with div structure, trying fallback text parsing"
                     )
-                    # Try to find a single tank's data
-                    tank_data: dict[str, Any] = {}
+                    text_content = soup.get_text()
+                    tank_pattern = r"(Oil Tank|Fuel Tank|Propane Tank)"
+                    tank_matches = list(re.finditer(tank_pattern, text_content))
+                    _LOGGER.debug("Found %d tank(s) in text content", len(tank_matches))
 
-                    # Look for percentage
-                    percentage_match = re.search(r"(\d+(?:\.\d+)?)\s*%", text_content)
-                    if percentage_match:
-                        tank_data["percentage"] = float(percentage_match.group(1))
+                    for idx, match in enumerate(tank_matches):
+                        tank_type = match.group(1).strip()
+                        start_pos = match.end()
+                        if idx + 1 < len(tank_matches):
+                            end_pos = tank_matches[idx + 1].start()
+                            tank_content = text_content[start_pos:end_pos]
+                        else:
+                            tank_content = text_content[start_pos:]
 
-                    # Look for estimated gallons
-                    gallons_match = re.search(
-                        r"(?:Approximately|About|~)?\s*(\d+(?:\.\d+)?)\s*gallons?\s*(?:in tank|remaining)?",
-                        text_content,
-                        re.IGNORECASE,
-                    )
-                    if gallons_match:
-                        tank_data["estimated_gallons"] = float(gallons_match.group(1))
-                        tank_data["type"] = "Tank"  # Default type
-                        tanks.append(tank_data)
-                        _LOGGER.debug(
-                            "Added fallback tank with gallons=%s",
-                            tank_data.get("estimated_gallons"),
+                        tank_data: dict[str, Any] = {"type": tank_type}
+
+                        # Parse basic fields
+                        size_match = re.search(
+                            r"(\d+)\s*gal\.", tank_content, re.IGNORECASE
                         )
+                        if size_match:
+                            tank_data["tank_size"] = int(size_match.group(1))
+
+                        percentage_match = re.search(r"\b(\d{1,3})\s*%", tank_content)
+                        if percentage_match:
+                            percentage_value = float(percentage_match.group(1))
+                            if 0 <= percentage_value <= 100:
+                                tank_data["percentage"] = percentage_value
+
+                        gallons_match = re.search(
+                            r"(?:Approximately|About|~)?\s*(\d+(?:\.\d+)?)\s*gallons?\s*(?:in tank|remaining)?",
+                            tank_content,
+                            re.IGNORECASE,
+                        )
+                        if gallons_match:
+                            tank_data["estimated_gallons"] = float(
+                                gallons_match.group(1)
+                            )
+                            tanks.append(tank_data)
+                            _LOGGER.debug(
+                                "Added fallback tank: type=%s, gallons=%s",
+                                tank_type,
+                                tank_data.get("estimated_gallons"),
+                            )
 
                 _LOGGER.debug("Returning %d tank(s) total", len(tanks))
                 return {"tanks": tanks}

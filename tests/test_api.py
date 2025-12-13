@@ -136,8 +136,17 @@ async def test_get_tank_data_with_cookies(mock_session):
     mock_response.headers.__getitem__ = MagicMock(return_value="")
     # Make headers dict-like for dict() conversion in debug logging
     mock_response.headers.__iter__ = MagicMock(return_value=iter([]))
+    # Use HTML structure with tank-row div to match actual website
     mock_response.text = AsyncMock(
-        return_value="<html><body>Oil Tank\n275 gal.\n93%\nApproximately 231 gallons</body></html>"
+        return_value='<html><body><div class="tank-row select-row">'
+        '<div class="col-sm-6 col-md-3"><p><span class="text-larger">Oil Tank</span><br />275 gal. | 02</p></div>'
+        '<div class="col-sm-6 col-md-2">123 Test St, City, ST 12345</div>'
+        '<div class="col-sm-6 col-md-3"><div class="progress"><div class="progress-bar" aria-valuenow="93" role="progressbar">93%</div></div>'
+        "<div>Approximately 231 gallons in tank</div>"
+        "<div>Estimated Next Delivery: 1/19/2026</div></div>"
+        '<div class="col-sm-6 col-md-2"><div>Customer Owned</div><div>Last Delivery: 12/8/2025</div>'
+        "<div><span>$3.3400</span> / gal</div></div>"
+        "</div></body></html>"
     )
 
     # Set up async context manager

@@ -38,24 +38,32 @@ async def async_setup_entry(
         tanks = coordinator.data["tanks"] or []
     _LOGGER.debug("Found %d tank(s) in coordinator data", len(tanks))
 
-    # Create sensors for each tank found
+    # Always create at least one sensor
+    # If we have tanks, create sensors for all of them
     # If no tanks yet, create a placeholder that will update when data arrives
     if not tanks:
         _LOGGER.warning(
             "No tank data available yet. Creating placeholder sensor that will update when data becomes available."
         )
         # Create one placeholder sensor - it will show as unavailable until data arrives
+        # When data arrives, the sensor will automatically update via CoordinatorEntity
         entities = [ServcoTankSensor(coordinator, 0)]
     else:
-        # Create sensors for each tank
+        # Create sensors for each tank found
         entities = [
             ServcoTankSensor(coordinator, tank_index)
             for tank_index in range(len(tanks))
         ]
-        _LOGGER.debug("Creating sensors for tanks: %s", [t.get("type") for t in tanks])
+        _LOGGER.debug(
+            "Creating sensors for tanks: %s",
+            [t.get("type", "Unknown") for t in tanks],
+        )
 
-    async_add_entities(entities)
+    async_add_entities(entities, update_before_add=True)
     _LOGGER.info("Created %d tank sensor(s)", len(entities))
+
+    # If we created a placeholder and data becomes available later, the sensor will update automatically
+    # CoordinatorEntity handles this - sensors update when coordinator.data changes
 
 
 class ServcoTankSensor(CoordinatorEntity, SensorEntity):
