@@ -3,6 +3,7 @@
 A Home Assistant custom integration for monitoring your Servco Oil & Propane account, including oil tank levels. This is a small east coast company located in Connecticut.
 
 Here is an example of what you can create:
+
 <img width="377" height="614" alt="image" src="https://github.com/user-attachments/assets/e868fcf6-d542-4b6b-b2b9-cf3a6f1b82fd" />
 
 ## Features
@@ -300,7 +301,8 @@ See `.github/workflows/` for workflow definitions.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and contribution guidelines.
 
 [repository-badge]: https://img.shields.io/badge/Add%20repository%20to%20my-Home%20Assistant-41BDF5?logo=home-assistant&style=for-the-badge
-[repository-url]: https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%ChrisLanks%2Fservco
+[repository-url]: https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FChrisLanks%2Fservco
+
 
 
 
