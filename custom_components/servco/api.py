@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 import aiohttp
 from bs4 import BeautifulSoup
+from yarl import URL
 
 
 class ServcoAPIError(Exception):
@@ -158,10 +159,9 @@ class ServcoAPI:
         # If using cookies, set them on first request if needed
         if self._use_cookies and self._initial_cookies:
             # Set cookies by updating the cookie jar
-            # aiohttp's update_cookies accepts a dict and URL string
-            self._session.cookie_jar.update_cookies(
-                self._initial_cookies, "https://myaccount.servcooil.com"
-            )
+            # aiohttp's update_cookies accepts a dict and yarl.URL object
+            base_url = URL("https://myaccount.servcooil.com")
+            self._session.cookie_jar.update_cookies(self._initial_cookies, base_url)
             self._initial_cookies = None  # Only set once
 
         # If using username/password, ensure we're logged in first

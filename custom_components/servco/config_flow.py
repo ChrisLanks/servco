@@ -23,6 +23,26 @@ from .const import COOKIES_FILE, DEFAULT_SCAN_INTERVAL, MIN_SCAN_INTERVAL
 _LOGGER = logging.getLogger(__name__)
 
 
+def _save_cookies_sync(file_path: Path, cookies: dict[str, str]) -> None:
+    """Synchronous helper to save cookies to file."""
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(cookies, f, indent=2)
+
+
+def _load_cookies_sync(file_path: Path) -> dict[str, str] | None:
+    """Synchronous helper to load cookies from file."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            cookies = json.load(f)
+        if not isinstance(cookies, dict):
+            raise ValueError("Cookie file must contain a JSON object")
+        return cookies
+    except Exception as err:
+        _LOGGER.warning("Failed to load existing cookies file: %s", err)
+        return None
+
+
 def get_data_schema(
     default_scan_interval: int = DEFAULT_SCAN_INTERVAL,
 ) -> vol.Schema:
@@ -84,15 +104,11 @@ async def validate_input(_hass: HomeAssistant, data: dict[str, Any]) -> dict[str
             raise InvalidCookies(f"Invalid JSON in cookies: {err}") from err
     elif cookies_file_path.exists():
         # Try to load existing cookies file
-        try:
-            with open(cookies_file_path, "r", encoding="utf-8") as f:
-                cookies = json.load(f)
-            if not isinstance(cookies, dict):
-                raise ValueError("Cookie file must contain a JSON object")
+        cookies = await _hass.async_add_executor_job(
+            _load_cookies_sync, cookies_file_path
+        )
+        if cookies:
             _LOGGER.info("Loaded existing cookies from %s", cookies_file_path)
-        except Exception as err:
-            _LOGGER.warning("Failed to load existing cookies file: %s", err)
-            cookies = None
 
     async with aiohttp.ClientSession() as session:
         api = ServcoAPI(email, password, session, cookies=cookies)
@@ -113,9 +129,9 @@ async def validate_input(_hass: HomeAssistant, data: dict[str, Any]) -> dict[str
 
         # Save cookies to the constant file path
         try:
-            cookies_file_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(cookies_file_path, "w", encoding="utf-8") as f:
-                json.dump(cookies, f, indent=2)
+            await _hass.async_add_executor_job(
+                _save_cookies_sync, cookies_file_path, cookies
+            )
             _LOGGER.info("Saved cookies to %s", cookies_file_path)
         except Exception as err:
             _LOGGER.error("Failed to save cookies to file: %s", err)

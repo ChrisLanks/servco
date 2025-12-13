@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -22,7 +23,25 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
-def load_cookies_from_entry(
+def _load_cookies_sync(file_path: Path) -> dict[str, str] | None:
+    """Synchronous helper to load cookies from file."""
+    try:
+        if not file_path.exists():
+            _LOGGER.debug("Cookies file not found at %s", file_path)
+            return None
+
+        with open(file_path, "r", encoding="utf-8") as f:
+            cookies = json.load(f)
+        if isinstance(cookies, dict):
+            _LOGGER.debug("Loaded cookies from %s", file_path)
+            return cookies
+        raise ValueError("Cookie file must contain a JSON object")
+    except Exception as err:
+        _LOGGER.error("Failed to load cookies from file %s: %s", file_path, err)
+        return None
+
+
+async def load_cookies_from_entry(
     entry: ConfigEntry, hass: HomeAssistant
 ) -> dict[str, str] | None:
     """Load cookies from the constant cookies file path."""
@@ -42,16 +61,8 @@ def load_cookies_from_entry(
             # Resolve absolute path to handle any symlinks
             file_path = file_path.resolve()
 
-        if not file_path.exists():
-            _LOGGER.debug("Cookies file not found at %s", file_path)
-            return None
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            cookies = json.load(f)
-        if isinstance(cookies, dict):
-            _LOGGER.debug("Loaded cookies from %s", file_path)
-            return cookies
-        raise ValueError("Cookie file must contain a JSON object")
+        # Run file I/O in executor to avoid blocking the event loop
+        return await hass.async_add_executor_job(_load_cookies_sync, file_path)
     except Exception as err:
         _LOGGER.error("Failed to load cookies from file %s: %s", cookies_file, err)
         return None
@@ -65,7 +76,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     session = aiohttp.ClientSession()
 
     # Load cookies if provided
-    cookies = load_cookies_from_entry(entry, hass)
+    cookies = await load_cookies_from_entry(entry, hass)
 
     # Create API client
     api = ServcoAPI(
