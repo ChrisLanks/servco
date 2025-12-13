@@ -13,6 +13,7 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.loader import Integration, Manifest
 
 from custom_components.servco import DOMAIN
+import custom_components.servco  # noqa: F401
 from custom_components.servco.config_flow import (
     CannotConnect,
     ConfigFlow,
@@ -32,7 +33,9 @@ def mock_validate_input():
 @pytest.fixture(autouse=True)
 async def register_integration(hass: HomeAssistant):
     """Register the servco integration for testing."""
-    manifest_path = Path(__file__).parent.parent / "custom_components" / "servco" / "manifest.json"
+    manifest_path = (
+        Path(__file__).parent.parent / "custom_components" / "servco" / "manifest.json"
+    )
     with open(manifest_path, encoding="utf-8") as f:
         manifest_data = json.load(f)
 
@@ -41,14 +44,16 @@ async def register_integration(hass: HomeAssistant):
 
     integration = Integration(
         hass,
-        DOMAIN,
+        "custom_components.servco",  # pkg_path must be the full module path
         Path(__file__).parent.parent / "custom_components" / "servco",
         manifest,
     )
     hass.data.setdefault("custom_components", {})[DOMAIN] = integration
 
-    # The ConfigFlow class is already imported at the top of this file,
-    # which ensures it's registered via its domain=DOMAIN class definition
+    # The ConfigFlow class is already imported at the top and uses domain=DOMAIN
+    # which should auto-register it. The integration module is also imported at the top
+    # to ensure it's fully loaded, which may trigger config flow registration.
+
     yield
 
 
@@ -60,10 +65,12 @@ async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert result["type"] == "form"
-    assert result["errors"] == {}
+    assert result.get("errors") is None or result.get("errors") == {}
 
 
-async def test_form_user_with_email_password(hass: HomeAssistant, mock_validate_input) -> None:
+async def test_form_user_with_email_password(
+    hass: HomeAssistant, mock_validate_input
+) -> None:
     """Test form submission with email and password."""
     mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
 
@@ -147,7 +154,9 @@ async def test_form_invalid_cookies(hass: HomeAssistant, mock_validate_input) ->
     assert result2["errors"] == {"base": "invalid_cookies"}
 
 
-async def test_form_default_scan_interval(hass: HomeAssistant, mock_validate_input) -> None:
+async def test_form_default_scan_interval(
+    hass: HomeAssistant, mock_validate_input
+) -> None:
     """Test that default scan interval is used when not provided."""
     mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
 

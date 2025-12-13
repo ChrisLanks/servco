@@ -62,7 +62,9 @@ class ServcoAPI:
                 },
             ) as response:
                 if response.status != 200:
-                    raise ServcoAPIError(f"Failed to load login page: {response.status}")
+                    raise ServcoAPIError(
+                        f"Failed to load login page: {response.status}"
+                    )
 
                 # Cookies are automatically handled by aiohttp session
 
@@ -71,10 +73,30 @@ class ServcoAPI:
                 html = await response.text()
                 # Remove any null bytes that might cause issues
                 html = html.replace("\x00", "")
+                # Ensure we have HTML content
+                if not html or not html.strip():
+                    raise ServcoAPIError("Received empty HTML from login page")
                 soup = BeautifulSoup(html, "html.parser")
-                csrf_token_input = soup.find("input", {"name": "__RequestVerificationToken"})
+                # Try multiple ways to find the CSRF token
+                csrf_token_input = soup.find(
+                    "input", {"name": "__RequestVerificationToken"}
+                )
+                # If not found by name, try finding by attribute
                 if not csrf_token_input:
-                    raise ServcoAPIError("Could not find CSRF token on login page")
+                    csrf_token_input = soup.find(
+                        "input", attrs={"name": "__RequestVerificationToken"}
+                    )
+                # If still not found, try finding any input and check its name
+                if not csrf_token_input:
+                    all_inputs = soup.find_all("input")
+                    for inp in all_inputs:
+                        if inp.get("name") == "__RequestVerificationToken":
+                            csrf_token_input = inp
+                            break
+                if not csrf_token_input:
+                    raise ServcoAPIError(
+                        f"Could not find CSRF token on login page. HTML: {html[:100]}"
+                    )
 
                 csrf_token = csrf_token_input.get("value")
                 if not csrf_token:
@@ -122,7 +144,9 @@ class ServcoAPI:
                     # Check if we're still on the login page (login failed)
                     html = await response.text()
                     if "Log In" in html or "Email Address" in html:
-                        raise ServcoAuthenticationError("Login failed - invalid credentials")
+                        raise ServcoAuthenticationError(
+                            "Login failed - invalid credentials"
+                        )
                     # Otherwise, might have succeeded but no redirect
                     return True
 
@@ -146,7 +170,9 @@ class ServcoAPI:
         if not self._use_cookies:
             # Check if we need to login (no auth cookie)
             cookies = self._session.cookie_jar
-            has_auth_cookie = any(cookie.key == ".AspNet.ApplicationCookie" for cookie in cookies)
+            has_auth_cookie = any(
+                cookie.key == ".AspNet.ApplicationCookie" for cookie in cookies
+            )
             if not has_auth_cookie:
                 await self.login()
 
@@ -172,7 +198,9 @@ class ServcoAPI:
                     return await self.get_tank_data()
 
                 if response.status != 200:
-                    raise ServcoAPIError(f"Failed to fetch tank data: {response.status}")
+                    raise ServcoAPIError(
+                        f"Failed to fetch tank data: {response.status}"
+                    )
 
                 html = await response.text()
                 # Remove any null bytes that might cause issues
@@ -210,7 +238,9 @@ class ServcoAPI:
                     }
 
                     # Parse tank size (e.g., "275 gal. | 02" or just "275 gal.")
-                    size_match = re.search(r"(\d+)\s*gal\.", tank_content, re.IGNORECASE)
+                    size_match = re.search(
+                        r"(\d+)\s*gal\.", tank_content, re.IGNORECASE
+                    )
                     if size_match:
                         tank_data["tank_size"] = int(size_match.group(1))
 
@@ -252,18 +282,24 @@ class ServcoAPI:
                         re.IGNORECASE,
                     )
                     if next_delivery_match:
-                        tank_data["estimated_next_delivery"] = next_delivery_match.group(1)
+                        tank_data["estimated_next_delivery"] = (
+                            next_delivery_match.group(1)
+                        )
 
                     # Parse ownership (e.g., "Customer Owned")
                     ownership_match = re.search(
-                        r"(Customer Owned|Company Owned|Leased|Rental)", tank_content, re.IGNORECASE
+                        r"(Customer Owned|Company Owned|Leased|Rental)",
+                        tank_content,
+                        re.IGNORECASE,
                     )
                     if ownership_match:
                         tank_data["ownership"] = ownership_match.group(1)
 
                     # Parse last delivery (e.g., "Last Delivery: 12/8/2025")
                     last_delivery_match = re.search(
-                        r"Last Delivery:\s*(\d{1,2}/\d{1,2}/\d{4})", tank_content, re.IGNORECASE
+                        r"Last Delivery:\s*(\d{1,2}/\d{1,2}/\d{4})",
+                        tank_content,
+                        re.IGNORECASE,
                     )
                     if last_delivery_match:
                         tank_data["last_delivery"] = last_delivery_match.group(1)

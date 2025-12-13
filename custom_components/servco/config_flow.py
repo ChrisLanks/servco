@@ -102,7 +102,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         """Handle the initial step."""
         if user_input is None:
             # Use default scan interval - the schema will pre-populate it
@@ -132,7 +134,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors["base"] = "unknown"
         else:
             # Ensure scan_interval is set to default if not provided
-            if "scan_interval" not in user_input or user_input.get("scan_interval") is None:
+            if (
+                "scan_interval" not in user_input
+                or user_input.get("scan_interval") is None
+            ):
                 user_input["scan_interval"] = DEFAULT_SCAN_INTERVAL
             return self.async_create_entry(title=info["title"], data=user_input)
 

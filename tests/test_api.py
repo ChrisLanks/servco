@@ -140,9 +140,12 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_cookie.value = "fake-cookie"
 
     # Make cookie_jar iterable and return the mock cookie
+    # This makes get_tank_data() think we have a cookie, so it won't call login() initially
     mock_session.cookie_jar.__iter__ = MagicMock(return_value=iter([mock_cookie]))
 
-    api = ServcoAPI("test@example.com", "testpass", mock_session)
+    # Create API with email/password (not cookies), so _use_cookies is False
+    # This means get_tank_data() will check for auth cookie before making request
+    api = ServcoAPI("test@example.com", "testpass", mock_session, cookies=None)
 
     # First request returns 302 (redirect to login - session expired)
     mock_response_redirect = AsyncMock()
@@ -157,11 +160,13 @@ async def test_get_tank_data_session_expired(mock_session):
         return_value="<html><body>Oil Tank\n275 gal.\n93%</body></html>"
     )
 
-    # Mock login
-    mock_response_get = AsyncMock()
-    mock_response_get.status = 200
-    mock_response_get.cookies = MagicMock()
-    mock_response_get.text = AsyncMock(
+    # Mock login response - must be a fresh instance to avoid conflicts
+    # The HTML format must match test_login_success exactly
+    mock_response_login = AsyncMock()
+    mock_response_login.status = 200
+    mock_response_login.cookies = MagicMock()
+    # Use AsyncMock exactly like test_login_success - this format works there
+    mock_response_login.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
     )
 
@@ -173,23 +178,30 @@ async def test_get_tank_data_session_expired(mock_session):
     # Set up async context managers for multiple get calls
     # Order: 1) get_tank_data() gets 302, 2) login() gets login page (200), 3) get_tank_data() retry gets success (200)
     mock_get_context_redirect = MagicMock()
-    mock_get_context_redirect.__aenter__ = AsyncMock(return_value=mock_response_redirect)
+    mock_get_context_redirect.__aenter__ = AsyncMock(
+        return_value=mock_response_redirect
+    )
     mock_get_context_redirect.__aexit__ = AsyncMock(return_value=False)
 
     mock_get_context_login = MagicMock()
-    mock_get_context_login.__aenter__ = AsyncMock(return_value=mock_response_get)
+    mock_get_context_login.__aenter__ = AsyncMock(return_value=mock_response_login)
     mock_get_context_login.__aexit__ = AsyncMock(return_value=False)
 
     mock_get_context_success = MagicMock()
     mock_get_context_success.__aenter__ = AsyncMock(return_value=mock_response_success)
     mock_get_context_success.__aexit__ = AsyncMock(return_value=False)
 
-    # The order matters: redirect (tank data), login page (login), success (tank data retry)
+    # The order matters for GET requests:
+    # 1. get_tank_data() -> GET /Tank -> 302 redirect (mock_get_context_redirect)
+    # 2. login() -> GET /Account/Login -> login page HTML (mock_get_context_login)
+    # 3. get_tank_data() retry -> GET /Tank -> tank data HTML (mock_get_context_success)
+    # The POST request in login() uses mock_session.post, which is separate
+    # CRITICAL: The side_effect list must match the exact order of GET requests
     mock_session.get = MagicMock(
         side_effect=[
-            mock_get_context_redirect,  # First get_tank_data() call - gets 302
-            mock_get_context_login,  # login() call - gets login page
-            mock_get_context_success,  # Second get_tank_data() call after login - gets 200
+            mock_get_context_redirect,  # 1. First get_tank_data() -> GET /Tank -> 302
+            mock_get_context_login,  # 2. login() -> GET /Account/Login -> login page
+            mock_get_context_success,  # 3. Second get_tank_data() -> GET /Tank -> success
         ]
     )
 

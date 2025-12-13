@@ -80,7 +80,9 @@ def update_manifest_version(version: str) -> None:
 
 def main():
     """Main function."""
-    parser = argparse.ArgumentParser(description="Manage version for Servco integration")
+    parser = argparse.ArgumentParser(
+        description="Manage version for Servco integration"
+    )
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
 
     # Get version command

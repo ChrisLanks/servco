@@ -22,7 +22,9 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
-def load_cookies_from_entry(entry: ConfigEntry, hass: HomeAssistant) -> dict[str, str] | None:
+def load_cookies_from_entry(
+    entry: ConfigEntry, hass: HomeAssistant
+) -> dict[str, str] | None:
     """Load cookies from config entry (either JSON string or file path)."""
     cookies_json = entry.data.get("cookies_json")
     cookies_file = entry.data.get("cookies_file")

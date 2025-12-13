@@ -27,7 +27,9 @@ async def async_setup_entry(
     # Data should be available due to async_config_entry_first_refresh in __init__.py
     # But handle the case where it's not available yet
     if not coordinator.data or "tanks" not in coordinator.data:
-        _LOGGER.warning("No tank data available during sensor setup, will retry on next update")
+        _LOGGER.warning(
+            "No tank data available during sensor setup, will retry on next update"
+        )
         # Create empty list for now - sensors will update when data becomes available
         async_add_entities([])
         return
