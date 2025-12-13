@@ -40,19 +40,17 @@ def mock_coordinator():
 @pytest.mark.asyncio
 async def test_async_setup_entry(hass: HomeAssistant, mock_config_entry, mock_coordinator):
     """Test async_setup_entry."""
-    with patch(
-        "custom_components.servco.aiohttp.ClientSession"
-    ) as mock_session_class, patch(
+    with patch("custom_components.servco.aiohttp.ClientSession") as mock_session_class, patch(
         "custom_components.servco.ServcoDataUpdateCoordinator"
     ) as mock_coordinator_class, patch(
-        "homeassistant.config_entries.async_forward_entry_setups"
+        "homeassistant.helpers.config_entries.async_forward_entry_setups"
     ) as mock_forward:
         mock_session = AsyncMock()
         mock_session_class.return_value = mock_session
         mock_coordinator_class.return_value = mock_coordinator
-        
+
         result = await async_setup_entry(hass, mock_config_entry)
-        
+
         assert result is True
         assert DOMAIN in hass.data
         assert mock_config_entry.entry_id in hass.data[DOMAIN]
@@ -64,15 +62,12 @@ async def test_async_setup_entry(hass: HomeAssistant, mock_config_entry, mock_co
 async def test_async_unload_entry(hass: HomeAssistant, mock_config_entry, mock_coordinator):
     """Test async_unload_entry."""
     hass.data[DOMAIN] = {mock_config_entry.entry_id: mock_coordinator}
-    
-    with patch(
-        "homeassistant.config_entries.async_unload_platforms"
-    ) as mock_unload:
+
+    with patch("homeassistant.helpers.config_entries.async_unload_platforms") as mock_unload:
         mock_unload.return_value = True
-        
+
         result = await async_unload_entry(hass, mock_config_entry)
-        
+
         assert result is True
         assert mock_config_entry.entry_id not in hass.data[DOMAIN]
         mock_coordinator.api._session.close.assert_called_once()
-

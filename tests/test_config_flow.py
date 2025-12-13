@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.loader import Integration
 
 from custom_components.servco import DOMAIN
 from custom_components.servco.config_flow import (
@@ -22,10 +24,27 @@ from custom_components.servco.const import DEFAULT_SCAN_INTERVAL, MIN_SCAN_INTER
 @pytest.fixture
 def mock_validate_input():
     """Mock the validate_input function."""
-    with patch(
-        "custom_components.servco.config_flow.validate_input"
-    ) as mock:
+    with patch("custom_components.servco.config_flow.validate_input") as mock:
         yield mock
+
+
+@pytest.fixture(autouse=True)
+async def register_integration(hass: HomeAssistant):
+    """Register the servco integration for testing."""
+    import json
+    
+    manifest_path = Path(__file__).parent.parent / "custom_components" / "servco" / "manifest.json"
+    with open(manifest_path) as f:
+        manifest_data = json.load(f)
+    
+    integration = Integration(
+        hass,
+        DOMAIN,
+        manifest_data,
+        Path(__file__).parent.parent / "custom_components" / "servco",
+    )
+    hass.data.setdefault("custom_components", {})[DOMAIN] = integration
+    yield
 
 
 async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
@@ -42,11 +61,11 @@ async def test_form_user(hass: HomeAssistant, mock_validate_input) -> None:
 async def test_form_user_with_email_password(hass: HomeAssistant, mock_validate_input) -> None:
     """Test form submission with email and password."""
     mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
-    
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    
+
     result2 = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -67,11 +86,11 @@ async def test_form_user_with_email_password(hass: HomeAssistant, mock_validate_
 async def test_form_invalid_auth(hass: HomeAssistant, mock_validate_input) -> None:
     """Test we handle invalid auth."""
     mock_validate_input.side_effect = InvalidAuth
-    
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    
+
     result2 = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -87,11 +106,11 @@ async def test_form_invalid_auth(hass: HomeAssistant, mock_validate_input) -> No
 async def test_form_cannot_connect(hass: HomeAssistant, mock_validate_input) -> None:
     """Test we handle cannot connect error."""
     mock_validate_input.side_effect = CannotConnect
-    
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    
+
     result2 = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -107,11 +126,11 @@ async def test_form_cannot_connect(hass: HomeAssistant, mock_validate_input) -> 
 async def test_form_invalid_cookies(hass: HomeAssistant, mock_validate_input) -> None:
     """Test we handle invalid cookies."""
     mock_validate_input.side_effect = InvalidCookies
-    
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    
+
     result2 = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -126,11 +145,11 @@ async def test_form_invalid_cookies(hass: HomeAssistant, mock_validate_input) ->
 async def test_form_default_scan_interval(hass: HomeAssistant, mock_validate_input) -> None:
     """Test that default scan interval is used when not provided."""
     mock_validate_input.return_value = {"title": "Servco (test@example.com)"}
-    
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    
+
     result2 = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
@@ -143,4 +162,3 @@ async def test_form_default_scan_interval(hass: HomeAssistant, mock_validate_inp
 
     assert result2["type"] == "create_entry"
     assert result2["data"]["scan_interval"] == DEFAULT_SCAN_INTERVAL
-

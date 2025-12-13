@@ -32,19 +32,27 @@ async def test_login_success(mock_session):
     mock_response_get.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
     )
-    
+
     # Mock the POST request for login
     mock_response_post = AsyncMock()
     mock_response_post.status = 302
     mock_response_post.headers = {"Location": "/"}
     mock_response_post.cookies = MagicMock()
-    
-    mock_session.get.return_value.__aenter__.return_value = mock_response_get
-    mock_session.post.return_value.__aenter__.return_value = mock_response_post
-    
+
+    # Set up async context managers
+    mock_get_context = MagicMock()
+    mock_get_context.__aenter__ = AsyncMock(return_value=mock_response_get)
+    mock_get_context.__aexit__ = AsyncMock(return_value=False)
+    mock_session.get.return_value = mock_get_context
+
+    mock_post_context = MagicMock()
+    mock_post_context.__aenter__ = AsyncMock(return_value=mock_response_post)
+    mock_post_context.__aexit__ = AsyncMock(return_value=False)
+    mock_session.post.return_value = mock_post_context
+
     api = ServcoAPI("test@example.com", "testpass", mock_session)
     result = await api.login()
-    
+
     assert result is True
     mock_session.get.assert_called_once()
     mock_session.post.assert_called_once()
@@ -59,16 +67,24 @@ async def test_login_failure_invalid_credentials(mock_session):
     mock_response_get.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
     )
-    
+
     mock_response_post = AsyncMock()
     mock_response_post.status = 200
     mock_response_post.text = AsyncMock(return_value="Log In")
-    
-    mock_session.get.return_value.__aenter__.return_value = mock_response_get
-    mock_session.post.return_value.__aenter__.return_value = mock_response_post
-    
+
+    # Set up async context managers
+    mock_get_context = MagicMock()
+    mock_get_context.__aenter__ = AsyncMock(return_value=mock_response_get)
+    mock_get_context.__aexit__ = AsyncMock(return_value=False)
+    mock_session.get.return_value = mock_get_context
+
+    mock_post_context = MagicMock()
+    mock_post_context.__aenter__ = AsyncMock(return_value=mock_response_post)
+    mock_post_context.__aexit__ = AsyncMock(return_value=False)
+    mock_session.post.return_value = mock_post_context
+
     api = ServcoAPI("test@example.com", "wrongpass", mock_session)
-    
+
     with pytest.raises(ServcoAuthenticationError):
         await api.login()
 
@@ -77,9 +93,9 @@ async def test_login_failure_invalid_credentials(mock_session):
 async def test_login_network_error(mock_session):
     """Test login with network error."""
     mock_session.get.side_effect = ClientError("Network error")
-    
+
     api = ServcoAPI("test@example.com", "testpass", mock_session)
-    
+
     with pytest.raises(ServcoAPIError):
         await api.login()
 
@@ -89,18 +105,22 @@ async def test_get_tank_data_with_cookies(mock_session):
     """Test getting tank data using cookies."""
     cookies = {".AspNet.ApplicationCookie": "test-cookie"}
     api = ServcoAPI(None, None, mock_session, cookies=cookies)
-    
+
     mock_response = AsyncMock()
     mock_response.status = 200
     mock_response.cookies = MagicMock()
     mock_response.text = AsyncMock(
         return_value="<html><body>Oil Tank\n275 gal.\n93%\nApproximately 231 gallons</body></html>"
     )
-    
-    mock_session.get.return_value.__aenter__.return_value = mock_response
-    
+
+    # Set up async context manager
+    mock_get_context = MagicMock()
+    mock_get_context.__aenter__ = AsyncMock(return_value=mock_response)
+    mock_get_context.__aexit__ = AsyncMock(return_value=False)
+    mock_session.get.return_value = mock_get_context
+
     result = await api.get_tank_data()
-    
+
     assert "tanks" in result
     mock_session.get.assert_called_once()
 
@@ -109,11 +129,11 @@ async def test_get_tank_data_with_cookies(mock_session):
 async def test_get_tank_data_session_expired(mock_session):
     """Test getting tank data when session expires."""
     api = ServcoAPI("test@example.com", "testpass", mock_session)
-    
+
     # First request returns 302 (redirect to login)
     mock_response_redirect = AsyncMock()
     mock_response_redirect.status = 302
-    
+
     # After login, second request succeeds
     mock_response_success = AsyncMock()
     mock_response_success.status = 200
@@ -121,7 +141,7 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_response_success.text = AsyncMock(
         return_value="<html><body>Oil Tank\n275 gal.\n93%</body></html>"
     )
-    
+
     # Mock login
     mock_response_get = AsyncMock()
     mock_response_get.status = 200
@@ -129,20 +149,36 @@ async def test_get_tank_data_session_expired(mock_session):
     mock_response_get.text = AsyncMock(
         return_value='<input name="__RequestVerificationToken" value="test-token">'
     )
-    
+
     mock_response_post = AsyncMock()
     mock_response_post.status = 302
     mock_response_post.headers = {"Location": "/"}
     mock_response_post.cookies = MagicMock()
-    
-    mock_session.get.side_effect = [
-        mock_response_redirect.__aenter__.return_value,
-        mock_response_get.__aenter__.return_value,
-        mock_response_success.__aenter__.return_value,
-    ]
-    mock_session.post.return_value.__aenter__.return_value = mock_response_post
-    
-    result = await api.get_tank_data()
-    
-    assert "tanks" in result
 
+    # Set up async context managers for multiple get calls
+    mock_get_context_redirect = MagicMock()
+    mock_get_context_redirect.__aenter__ = AsyncMock(return_value=mock_response_redirect)
+    mock_get_context_redirect.__aexit__ = AsyncMock(return_value=False)
+
+    mock_get_context_login = MagicMock()
+    mock_get_context_login.__aenter__ = AsyncMock(return_value=mock_response_get)
+    mock_get_context_login.__aexit__ = AsyncMock(return_value=False)
+
+    mock_get_context_success = MagicMock()
+    mock_get_context_success.__aenter__ = AsyncMock(return_value=mock_response_success)
+    mock_get_context_success.__aexit__ = AsyncMock(return_value=False)
+
+    mock_session.get.side_effect = [
+        mock_get_context_redirect,
+        mock_get_context_login,
+        mock_get_context_success,
+    ]
+
+    mock_post_context = MagicMock()
+    mock_post_context.__aenter__ = AsyncMock(return_value=mock_response_post)
+    mock_post_context.__aexit__ = AsyncMock(return_value=False)
+    mock_session.post.return_value = mock_post_context
+
+    result = await api.get_tank_data()
+
+    assert "tanks" in result

@@ -42,7 +42,7 @@ async def async_setup_entry(
         ServcoTankSensor(coordinator, tank_index, tank_data)
         for tank_index, tank_data in enumerate(tanks)
     ]
-    
+
     async_add_entities(entities)
     _LOGGER.info("Created %d tank sensor(s)", len(entities))
 
@@ -71,11 +71,11 @@ class ServcoTankSensor(CoordinatorEntity, SensorEntity):
         data = self.coordinator.data
         if not data or "tanks" not in data:
             return None
-        
+
         tanks = data["tanks"]
         if self._tank_index >= len(tanks):
             return None
-        
+
         tank_data = tanks[self._tank_index]
         return tank_data.get("estimated_gallons")
 
@@ -85,13 +85,13 @@ class ServcoTankSensor(CoordinatorEntity, SensorEntity):
         data = self.coordinator.data
         if not data or "tanks" not in data:
             return {}
-        
+
         tanks = data["tanks"]
         if self._tank_index >= len(tanks):
             return {}
-        
+
         tank_data = tanks[self._tank_index]
-        
+
         return {
             "location": tank_data.get("location"),
             "percentage_filled": tank_data.get("percentage"),
@@ -103,4 +103,3 @@ class ServcoTankSensor(CoordinatorEntity, SensorEntity):
             "tank_type": tank_data.get("type"),
             "price_per_gallon": tank_data.get("price_per_gallon"),
         }
-

@@ -21,6 +21,7 @@ from .const import DEFAULT_SCAN_INTERVAL, MIN_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
+
 def get_data_schema(default_scan_interval: int = DEFAULT_SCAN_INTERVAL) -> vol.Schema:
     """Get the data schema with pre-populated defaults."""
     return vol.Schema(
@@ -43,13 +44,13 @@ def get_data_schema(default_scan_interval: int = DEFAULT_SCAN_INTERVAL) -> vol.S
 async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
     """Validate the user input allows us to connect."""
     import aiohttp
-    
+
     # Load cookies if provided
     cookies = None
     try:
         cookies_json = data.get("cookies_json")
         cookies_file = data.get("cookies_file")
-        
+
         if cookies_file:
             # Load from file
             file_path = Path(cookies_file)
@@ -60,7 +61,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
                 cookies = json.load(f)
             if not isinstance(cookies, dict):
                 raise ValueError("Cookie file must contain a JSON object")
-        
+
         if cookies_json:
             # Parse JSON string
             cookies = json.loads(cookies_json)
@@ -70,7 +71,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         raise InvalidCookies(f"Invalid JSON in cookies: {err}") from err
     except Exception as err:
         raise InvalidCookies(f"Failed to load cookies: {err}") from err
-    
+
     # Validate that either cookies or email/password are provided
     if not cookies and (not data.get("email") or not data.get("password")):
         raise InvalidAuth("Either cookies or email/password must be provided")
@@ -101,9 +102,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Handle the initial step."""
         if user_input is None:
             # Use default scan interval - the schema will pre-populate it
@@ -112,10 +111,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data_schema=get_data_schema(DEFAULT_SCAN_INTERVAL),
                 description_placeholders={
                     "info": "Enter either email/password OR cookies (JSON string or file path). "
-                    "Cookies format: {\".AspNet.ApplicationCookie\": \"value\", ...}",
+                    'Cookies format: {".AspNet.ApplicationCookie": "value", ...}',
                     "default_interval": str(DEFAULT_SCAN_INTERVAL),
                     "min_interval": str(MIN_SCAN_INTERVAL),
-                }
+                },
             )
 
         errors = {}
@@ -138,7 +137,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title=info["title"], data=user_input)
 
         # Preserve user input for scan_interval if provided, otherwise use default
-        scan_interval = user_input.get("scan_interval", DEFAULT_SCAN_INTERVAL) if user_input else DEFAULT_SCAN_INTERVAL
+        scan_interval = (
+            user_input.get("scan_interval", DEFAULT_SCAN_INTERVAL)
+            if user_input
+            else DEFAULT_SCAN_INTERVAL
+        )
         return self.async_show_form(
             step_id="user", data_schema=get_data_schema(scan_interval), errors=errors
         )
@@ -154,4 +157,3 @@ class InvalidAuth(HomeAssistantError):
 
 class InvalidCookies(HomeAssistantError):
     """Error to indicate cookies are invalid."""
-
