@@ -41,7 +41,8 @@ jobs:
           else
             # For push events, auto-generate version based on current year.month
             # This ensures version is always current year.month.release
-            VERSION=$(python scripts/version.py auto)
+            # Extract just the version number (format: YYYY.MM.N)
+            VERSION=$(python scripts/version.py auto | grep -oE '[0-9]{4}\.[0-9]{1,2}\.[0-9]+' | tail -1)
           fi
           
           if [ -z "$VERSION" ]; then
