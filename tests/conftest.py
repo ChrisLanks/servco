@@ -30,11 +30,10 @@ def mock_session():
 def mock_api(mock_session):
     """Create a mock ServcoAPI instance."""
     from custom_components.servco.api import ServcoAPI
-    
+
     api = ServcoAPI(
         email="test@example.com",
         password="testpass",
         session=mock_session,
     )
     return api
-

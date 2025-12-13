@@ -38,41 +38,52 @@ def mock_coordinator():
 
 
 @pytest.mark.asyncio
-async def test_async_setup_entry(hass: HomeAssistant, mock_config_entry, mock_coordinator):
+async def test_async_setup_entry(
+    hass: HomeAssistant, mock_config_entry, mock_coordinator
+):
     """Test async_setup_entry."""
     with patch(
         "custom_components.servco.aiohttp.ClientSession"
     ) as mock_session_class, patch(
         "custom_components.servco.ServcoDataUpdateCoordinator"
-    ) as mock_coordinator_class, patch(
-        "homeassistant.config_entries.async_forward_entry_setups"
+    ) as mock_coordinator_class, patch.object(
+        hass.config_entries, "async_forward_entry_setups", new_callable=AsyncMock
     ) as mock_forward:
         mock_session = AsyncMock()
+        # Ensure the session can be used as an async context manager
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=False)
+        mock_session.close = AsyncMock()
+        mock_session.cookie_jar = MagicMock()
         mock_session_class.return_value = mock_session
         mock_coordinator_class.return_value = mock_coordinator
-        
+
         result = await async_setup_entry(hass, mock_config_entry)
-        
+
         assert result is True
         assert DOMAIN in hass.data
         assert mock_config_entry.entry_id in hass.data[DOMAIN]
         mock_coordinator.async_config_entry_first_refresh.assert_called_once()
         mock_forward.assert_called_once()
 
+        # Ensure session is not closed during setup (it's closed during unload)
+        mock_session.close.assert_not_called()
+
 
 @pytest.mark.asyncio
-async def test_async_unload_entry(hass: HomeAssistant, mock_config_entry, mock_coordinator):
+async def test_async_unload_entry(
+    hass: HomeAssistant, mock_config_entry, mock_coordinator
+):
     """Test async_unload_entry."""
     hass.data[DOMAIN] = {mock_config_entry.entry_id: mock_coordinator}
-    
-    with patch(
-        "homeassistant.config_entries.async_unload_platforms"
+
+    with patch.object(
+        hass.config_entries, "async_unload_platforms", new_callable=AsyncMock
     ) as mock_unload:
         mock_unload.return_value = True
-        
+
         result = await async_unload_entry(hass, mock_config_entry)
-        
+
         assert result is True
         assert mock_config_entry.entry_id not in hass.data[DOMAIN]
         mock_coordinator.api._session.close.assert_called_once()
-

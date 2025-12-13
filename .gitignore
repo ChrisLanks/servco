@@ -58,3 +58,5 @@ Thumbs.db
 # Home Assistant
 .homeassistant/
 
+scripts/cookies.txt
+scripts/tank_data.html

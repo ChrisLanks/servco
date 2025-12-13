@@ -1,9 +1,8 @@
 # Testing dependencies
-pytest>=7.4.0
-pytest-asyncio>=0.21.0
-pytest-cov>=4.1.0
+pytest>=7.3.1
 pytest-timeout>=2.1.0
 pytest-mock>=3.11.0
+pytest-homeassistant-custom-component>=0.13.0,<0.14.0
 
 # Linting and formatting
 pylint>=3.0.0
@@ -15,6 +14,7 @@ mypy>=1.7.0
 # Type stubs
 types-beautifulsoup4>=4.12.0
 
-# Home Assistant testing (optional - only needed for full integration tests)
-# homeassistant>=2024.1.0  # Requires Python 3.11+, comment out if using Python 3.10
+# Home Assistant testing (requires Python 3.11+)
+# Note: This is installed in CI, but may be optional for local development
+# homeassistant>=2024.1.0
 

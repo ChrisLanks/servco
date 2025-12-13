@@ -41,4 +41,3 @@ class ServcoDataUpdateCoordinator(DataUpdateCoordinator):
             return tank_data
         except ServcoAPIError as err:
             raise UpdateFailed(f"Error communicating with API: {err}") from err
-

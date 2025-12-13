@@ -39,14 +39,15 @@ def mock_coordinator():
 async def test_async_setup_entry(hass: HomeAssistant, mock_coordinator):
     """Test sensor setup."""
     hass.data = {"servco": {"test-entry-id": mock_coordinator}}
-    
+
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test-entry-id"
-    
-    async_add_entities = AsyncMock()
-    
+
+    async_add_entities = MagicMock()
+    async_add_entities.return_value = None
+
     await async_setup_entry(hass, entry, async_add_entities)
-    
+
     async_add_entities.assert_called_once()
     assert len(async_add_entities.call_args[0][0]) == 1
 
@@ -56,21 +57,22 @@ async def test_async_setup_entry_no_data(hass: HomeAssistant, mock_coordinator):
     """Test sensor setup when no data is available."""
     mock_coordinator.data = None
     hass.data = {"servco": {"test-entry-id": mock_coordinator}}
-    
+
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test-entry-id"
-    
-    async_add_entities = AsyncMock()
-    
+
+    async_add_entities = MagicMock()
+    async_add_entities.return_value = None
+
     await async_setup_entry(hass, entry, async_add_entities)
-    
+
     async_add_entities.assert_called_once_with([])
 
 
 def test_sensor_native_value(mock_coordinator):
     """Test sensor native value."""
     sensor = ServcoTankSensor(mock_coordinator, 0, mock_coordinator.data["tanks"][0])
-    
+
     assert sensor.native_value == 231.0
     assert sensor.native_unit_of_measurement == "gal"
 
@@ -78,9 +80,9 @@ def test_sensor_native_value(mock_coordinator):
 def test_sensor_attributes(mock_coordinator):
     """Test sensor attributes."""
     sensor = ServcoTankSensor(mock_coordinator, 0, mock_coordinator.data["tanks"][0])
-    
+
     attrs = sensor.extra_state_attributes
-    
+
     assert attrs["location"] == "123 Test St, City, ST 12345"
     assert attrs["percentage_filled"] == 93.0
     assert attrs["estimated_gallons_remaining"] == 231.0
@@ -89,4 +91,3 @@ def test_sensor_attributes(mock_coordinator):
     assert attrs["last_delivery"] == "12/8/2025"
     assert attrs["tank_size_gallons"] == 275
     assert attrs["tank_type"] == "Oil Tank"
-

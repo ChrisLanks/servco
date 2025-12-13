@@ -1,0 +1,99 @@
+name: Version Bump
+
+on:
+  schedule:
+    # Run on the 1st of every month at 00:00 UTC
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: 'Version type (patch, minor, major)'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+  repository_dispatch:
+    types: [security-alert]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump-version:
+    name: Bump Version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: 'pip'
+
+      - name: Determine version type
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" == "repository_dispatch" ]; then
+            echo "type=patch" >> $GITHUB_OUTPUT
+            echo "reason=Security alert" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "type=${{ github.event.inputs.version_type }}" >> $GITHUB_OUTPUT
+            echo "reason=Manual trigger" >> $GITHUB_OUTPUT
+          else
+            echo "type=patch" >> $GITHUB_OUTPUT
+            echo "reason=Monthly scheduled" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Bump version
+        run: |
+          python scripts/version.py increment --type ${{ steps.version.outputs.type }}
+
+      - name: Get new version
+        id: new_version
+        run: |
+          VERSION=$(python scripts/version.py get)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "New version: $VERSION"
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore: bump version to ${{ steps.new_version.outputs.version }}"
+          title: "chore: bump version to ${{ steps.new_version.outputs.version }}"
+          body: |
+            Automated version bump (${{ steps.version.outputs.reason }})
+            
+            - Version type: ${{ steps.version.outputs.type }}
+            - New version: ${{ steps.new_version.outputs.version }}
+          branch: version-bump-${{ steps.new_version.outputs.version }}
+          delete-branch: true
+
+      - name: Wait for CI and auto-merge PR
+        if: success()
+        uses: lewagon/wait-on-check-action@v1.3.4
+        with:
+          ref: version-bump-${{ steps.new_version.outputs.version }}
+          check-name: 'test'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          wait-interval: 10
+          allowed-conclusions: success,neutral
+
+      - name: Auto-merge PR
+        if: success()
+        run: |
+          PR_NUMBER=$(gh pr list --head version-bump-${{ steps.new_version.outputs.version }} --json number -q '.[0].number')
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr merge --auto --squash "$PR_NUMBER"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+

@@ -110,12 +110,85 @@ The integration structure follows Home Assistant's best practices:
 - `sensor.py`: Sensor entities for tank data
 - `__init__.py`: Integration setup and teardown
 
+### Development Setup
+
+#### Prerequisites
+
+- Python 3.11 or later (3.11+ recommended for full test compatibility)
+- pip
+
+#### Setting Up the Development Environment
+
+1. **Create a virtual environment:**
+
+   ```bash
+   # On Linux/macOS/WSL
+   python3.11 -m venv venv
+   # Or if python3.11 is not available:
+   python3 -m venv venv
+   
+   # On Windows
+   python -m venv venv
+   ```
+
+2. **Activate the virtual environment:**
+
+   ```bash
+   # On Linux/macOS/WSL
+   source venv/bin/activate
+   
+   # On Windows
+   venv\Scripts\activate
+   ```
+
+3. **Install dependencies:**
+
+   ```bash
+   # Install production dependencies
+   pip install -r requirements.txt
+   
+   # Install test dependencies (includes homeassistant for testing)
+   pip install -r requirements_test.txt
+   
+   # Install homeassistant for testing (requires Python 3.11+)
+   pip install "homeassistant>=2024.1.0"
+   ```
+
 ### Testing
 
 The project includes comprehensive tests. Run them with:
 
 ```bash
+# Run all tests with verbose output
 pytest tests/ -v
+
+# Run tests with coverage report
+pytest tests/ -v --cov=custom_components/servco --cov-report=term
+
+# Run a specific test file
+pytest tests/test_api.py -v
+```
+
+### Code Quality
+
+Before committing, ensure your code passes linting and formatting:
+
+```bash
+# Format code with black
+black custom_components tests scripts --line-length 100
+
+# Run pylint (warnings are acceptable)
+pylint custom_components/servco --disable=import-error,no-member,too-few-public-methods,too-many-arguments,too-many-locals,too-many-branches,too-many-statements
+
+# Or use the setup script (Linux/macOS/WSL)
+./scripts/setup_and_test.sh
+```
+
+**Note**: Pre-commit hooks are configured to automatically run black and pylint before each commit. Install them with:
+
+```bash
+pip install pre-commit
+pre-commit install
 ```
 
 ### CI/CD

@@ -22,11 +22,13 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
-def load_cookies_from_entry(entry: ConfigEntry, hass: HomeAssistant) -> dict[str, str] | None:
+def load_cookies_from_entry(
+    entry: ConfigEntry, hass: HomeAssistant
+) -> dict[str, str] | None:
     """Load cookies from config entry (either JSON string or file path)."""
     cookies_json = entry.data.get("cookies_json")
     cookies_file = entry.data.get("cookies_file")
-    
+
     if cookies_file:
         # Load from file
         try:
@@ -42,7 +44,7 @@ def load_cookies_from_entry(entry: ConfigEntry, hass: HomeAssistant) -> dict[str
         except Exception as err:
             _LOGGER.error("Failed to load cookies from file: %s", err)
             return None
-    
+
     if cookies_json:
         # Parse JSON string
         try:
@@ -53,7 +55,7 @@ def load_cookies_from_entry(entry: ConfigEntry, hass: HomeAssistant) -> dict[str
         except json.JSONDecodeError as err:
             _LOGGER.error("Invalid JSON in cookies: %s", err)
             return None
-    
+
     return None
 
 
@@ -102,4 +104,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id)
 
     return unload_ok
-
