@@ -1,4 +1,4 @@
 # Production dependencies (also listed in manifest.json)
 aiohttp>=3.8.0
-beautifulsoup4>=4.11.0
+beautifulsoup4>=4.14.3
 
