@@ -9,7 +9,7 @@ pylint>=3.0.0
 pycodestyle>=2.11.0
 pydocstyle>=6.3.0
 black>=23.11.0
-mypy>=1.7.0
+mypy>=1.20.2
 
 # Type stubs
 types-beautifulsoup4>=4.12.0
